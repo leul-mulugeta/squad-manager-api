@@ -37,4 +37,10 @@ public class PlayerController {
         PlayerResponse response = playerService.updatePlayer(playerId, request);
         return ResponseEntity.ok(response);
     }
+
+    @DeleteMapping("/{playerId}")
+    public ResponseEntity<Void> deletePlayer(@PathVariable Integer playerId) {
+        playerService.deletePlayer(playerId);
+        return ResponseEntity.noContent().build();
+    }
 }

@@ -348,6 +348,55 @@ class PlayerIntegrationTest {
         assertThat(storedInactivePlayer).usingRecursiveComparison().isEqualTo(inactivePlayer);
     }
 
+    @Test
+    void deletePlayer_shouldArchiveActivePlayerAndHideItFromList() throws Exception {
+        Player player = savePlayer(1001, true);
+        Player otherPlayer = savePlayer(1002, true);
+
+        mockMvc.perform(delete(PLAYER_ENDPOINT, player.getPlayerId()))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        Player archivedPlayer = playerRepository.findById(player.getPlayerId()).orElseThrow();
+        assertThat(archivedPlayer.isActive()).isFalse();
+
+        mockMvc.perform(get(PLAYERS_ENDPOINT))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].playerId").value(otherPlayer.getPlayerId()));
+    }
+
+    @Test
+    void deletePlayer_shouldReturnNotFoundForMissingPlayer() throws Exception {
+        int missingPlayerId = 1;
+
+        mockMvc.perform(delete(PLAYER_ENDPOINT, missingPlayerId))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("PLAYER_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+
+        assertThat(playerRepository.count()).isZero();
+    }
+
+    @Test
+    void deletePlayer_shouldReturnNotFoundWhenDeletedAgain() throws Exception {
+        Player player = savePlayer(1001, true);
+
+        mockMvc.perform(delete(PLAYER_ENDPOINT, player.getPlayerId()))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(delete(PLAYER_ENDPOINT, player.getPlayerId()))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("PLAYER_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+
+        Player archivedPlayer = playerRepository.findById(player.getPlayerId()).orElseThrow();
+        assertThat(archivedPlayer.isActive()).isFalse();
+    }
+
     private Player savePlayer(int licenseNumber, boolean active) {
         return playerRepository.save(Player.builder()
                 .licenseNumber(licenseNumber)

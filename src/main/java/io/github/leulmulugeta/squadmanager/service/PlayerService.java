@@ -61,7 +61,6 @@ public class PlayerService {
                 .build();
 
         Player savedPlayer = playerRepository.save(player);
-
         return PlayerService.toResponse(savedPlayer);
     }
 
@@ -114,7 +113,15 @@ public class PlayerService {
         }
 
         Player savedPlayer = playerRepository.save(player);
-
         return PlayerService.toResponse(savedPlayer);
+    }
+
+    @Transactional
+    public void deletePlayer(Integer playerId) {
+        Player player = playerRepository.findByPlayerIdAndActiveTrue(playerId)
+                .orElseThrow(PlayerNotFoundException::new);
+
+        player.setActive(false);
+        playerRepository.save(player);
     }
 }
