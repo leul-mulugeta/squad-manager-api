@@ -41,4 +41,7 @@ public class Player {
 
     @Enumerated(EnumType.STRING)
     private PlayerPosition playerPosition;
+
+    @Builder.Default
+    private boolean active = true;
 }

@@ -61,4 +61,11 @@ public class GlobalExceptionHandler {
         response.setProperty("errors", messagesByField);
         return response;
     }
+
+    @ExceptionHandler(EmptyUpdateException.class)
+    public ProblemDetail handleEmptyUpdate(EmptyUpdateException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setProperty("code", "VALIDATION_ERROR");
+        return problem;
+    }
 }

@@ -53,7 +53,7 @@ public class PlayerServiceTest {
                 .playerPosition(PlayerPosition.DEFENDER)
                 .build();
 
-        when(playerRepository.findAll()).thenReturn(List.of(player1, player2));
+        when(playerRepository.findAllByActiveTrue()).thenReturn(List.of(player1, player2));
 
         List<PlayerResponse> responses = playerService.getAllPlayers();
 
@@ -75,7 +75,7 @@ public class PlayerServiceTest {
 
     @Test
     public void getAllPlayers_shouldReturnEmptyList() {
-        when(playerRepository.findAll()).thenReturn(List.of());
+        when(playerRepository.findAllByActiveTrue()).thenReturn(List.of());
 
         List<PlayerResponse> responses = playerService.getAllPlayers();
 

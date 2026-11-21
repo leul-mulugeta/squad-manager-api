@@ -2,6 +2,7 @@ package io.github.leulmulugeta.squadmanager.controller;
 
 import io.github.leulmulugeta.squadmanager.dto.CreatePlayerRequest;
 import io.github.leulmulugeta.squadmanager.dto.PlayerResponse;
+import io.github.leulmulugeta.squadmanager.dto.UpdatePlayerRequest;
 import io.github.leulmulugeta.squadmanager.service.PlayerService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -21,12 +22,19 @@ public class PlayerController {
     @GetMapping
     public ResponseEntity<List<PlayerResponse>> getAllPlayers() {
         List<PlayerResponse> response = playerService.getAllPlayers();
-        return ResponseEntity.status(HttpStatus.OK).body(response);
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping
     public ResponseEntity<PlayerResponse> createPlayer(@Valid @RequestBody CreatePlayerRequest request) {
         PlayerResponse response = playerService.createPlayer(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PatchMapping("/{playerId}")
+    public ResponseEntity<PlayerResponse> updatePlayer(@PathVariable Integer playerId,
+                                                       @Valid @RequestBody UpdatePlayerRequest request) {
+        PlayerResponse response = playerService.updatePlayer(playerId, request);
+        return ResponseEntity.ok(response);
     }
 }

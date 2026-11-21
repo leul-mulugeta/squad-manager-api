@@ -37,4 +37,11 @@ public class PlayerExceptionHandler {
         problem.setProperty("code", "LICENSE_NUMBER_ALREADY_USED");
         return problem;
     }
+
+    @ExceptionHandler(PlayerNotFoundException.class)
+    public ProblemDetail handlePlayerNotFound(PlayerNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setProperty("code", "PLAYER_NOT_FOUND");
+        return problem;
+    }
 }

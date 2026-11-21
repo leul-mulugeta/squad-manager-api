@@ -2,7 +2,10 @@ package io.github.leulmulugeta.squadmanager.service;
 
 import io.github.leulmulugeta.squadmanager.dto.CreatePlayerRequest;
 import io.github.leulmulugeta.squadmanager.dto.PlayerResponse;
+import io.github.leulmulugeta.squadmanager.dto.UpdatePlayerRequest;
+import io.github.leulmulugeta.squadmanager.exception.EmptyUpdateException;
 import io.github.leulmulugeta.squadmanager.exception.LicenseNumberAlreadyUsedException;
+import io.github.leulmulugeta.squadmanager.exception.PlayerNotFoundException;
 import io.github.leulmulugeta.squadmanager.model.Player;
 import io.github.leulmulugeta.squadmanager.repository.PlayerRepository;
 import lombok.RequiredArgsConstructor;
@@ -33,7 +36,7 @@ public class PlayerService {
 
     @Transactional(readOnly = true)
     public List<PlayerResponse> getAllPlayers() {
-        List<Player> players = playerRepository.findAll();
+        List<Player> players = playerRepository.findAllByActiveTrue();
 
         return players.stream()
                 .map(PlayerService::toResponse)
@@ -56,6 +59,59 @@ public class PlayerService {
                 .playerStatus(request.getPlayerStatus())
                 .playerPosition(request.getPlayerPosition())
                 .build();
+
+        Player savedPlayer = playerRepository.save(player);
+
+        return PlayerService.toResponse(savedPlayer);
+    }
+
+    @Transactional
+    public PlayerResponse updatePlayer(Integer playerId, UpdatePlayerRequest request) {
+        Integer requestLicenseNumber = request.getLicenseNumber();
+
+        if (!request.hasChanges()) {
+            throw new EmptyUpdateException();
+        }
+
+        Player player = playerRepository.findByPlayerIdAndActiveTrue(playerId)
+                .orElseThrow(PlayerNotFoundException::new);
+
+        if (requestLicenseNumber != null) {
+            if (!requestLicenseNumber.equals(player.getLicenseNumber())
+                    && playerRepository.existsByLicenseNumber(requestLicenseNumber)) {
+                throw new LicenseNumberAlreadyUsedException();
+            }
+
+            player.setLicenseNumber(requestLicenseNumber);
+        }
+
+        if (request.getFirstName() != null) {
+            player.setFirstName(request.getFirstName());
+        }
+
+        if (request.getLastName() != null) {
+            player.setLastName(request.getLastName());
+        }
+
+        if (request.getBirthDate() != null) {
+            player.setBirthDate(request.getBirthDate());
+        }
+
+        if (request.getHeight() != null) {
+            player.setHeight(request.getHeight());
+        }
+
+        if (request.getWeight() != null) {
+            player.setWeight(request.getWeight());
+        }
+
+        if (request.getPlayerStatus() != null) {
+            player.setPlayerStatus(request.getPlayerStatus());
+        }
+
+        if (request.getPlayerPosition() != null) {
+            player.setPlayerPosition(request.getPlayerPosition());
+        }
 
         Player savedPlayer = playerRepository.save(player);
 

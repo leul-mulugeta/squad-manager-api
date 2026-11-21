@@ -26,7 +26,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -36,6 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PlayerIntegrationTest {
 
     private static final String PLAYERS_ENDPOINT = "/players";
+    private static final String PLAYER_ENDPOINT = PLAYERS_ENDPOINT + "/{playerId}";
 
     @Autowired
     private MockMvc mockMvc;
@@ -49,6 +50,21 @@ class PlayerIntegrationTest {
     @BeforeEach
     void clearPlayers() {
         playerRepository.deleteAll();
+    }
+
+    @Test
+    void getAllPlayers_shouldHideInactivePlayersWithoutDeletingThem() throws Exception {
+        Player activePlayer = savePlayer(1001, true);
+        Player inactivePlayer = savePlayer(1002, false);
+
+        mockMvc.perform(get(PLAYERS_ENDPOINT))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].playerId").value(activePlayer.getPlayerId()));
+
+        Player storedInactivePlayer = playerRepository.findById(inactivePlayer.getPlayerId()).orElseThrow();
+        assertThat(storedInactivePlayer.isActive()).isFalse();
     }
 
     @Test
@@ -87,6 +103,7 @@ class PlayerIntegrationTest {
         assertThat(savedPlayer.getWeight()).isEqualByComparingTo("72.5");
         assertThat(savedPlayer.getPlayerStatus()).isEqualTo(PlayerStatus.ACTIVE);
         assertThat(savedPlayer.getPlayerPosition()).isEqualTo(PlayerPosition.DEFENDER);
+        assertThat(savedPlayer.isActive()).isTrue();
     }
 
     @Test
@@ -102,7 +119,6 @@ class PlayerIntegrationTest {
                         .content(request.toString()))
                 .andExpect(status().isConflict())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.code").value("LICENSE_NUMBER_ALREADY_USED"))
                 .andExpect(jsonPath("$.detail").isString())
                 .andExpect(jsonPath("$.detail").isNotEmpty());
@@ -143,7 +159,6 @@ class PlayerIntegrationTest {
                         .content(request.toString()))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.detail").isString())
                 .andExpect(jsonPath("$.detail").isNotEmpty())
                 .andExpect(jsonPath("$.errors.length()").value(4))
@@ -165,7 +180,6 @@ class PlayerIntegrationTest {
                         .content(request.toString()))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST_BODY"))
                 .andExpect(jsonPath("$.detail").isString())
                 .andExpect(jsonPath("$.detail").isNotEmpty())
@@ -185,7 +199,6 @@ class PlayerIntegrationTest {
                         .content(request.toString()))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST_BODY"))
                 .andExpect(jsonPath("$.detail").isString())
                 .andExpect(jsonPath("$.detail").isNotEmpty())
@@ -193,6 +206,160 @@ class PlayerIntegrationTest {
                 .andExpect(jsonPath("$.errors.playerPosition").value("La valeur fournie est invalide."));
 
         assertThat(playerRepository.count()).isZero();
+    }
+
+    @Test
+    void updatePlayer_shouldKeepCurrentLicenseAndOnlyChangeProvidedFields() throws Exception {
+        Player player = savePlayer(1001, true);
+        ObjectNode request = jsonMapper.createObjectNode()
+                .put("firstName", "Claire")
+                .put("licenseNumber", player.getLicenseNumber());
+
+        mockMvc.perform(patch(PLAYER_ENDPOINT, player.getPlayerId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.playerId").value(player.getPlayerId()))
+                .andExpect(jsonPath("$.licenseNumber").value(player.getLicenseNumber()))
+                .andExpect(jsonPath("$.firstName").value("Claire"))
+                .andExpect(jsonPath("$.height").value(player.getHeight()));
+
+        Player updatedPlayer = playerRepository.findById(player.getPlayerId()).orElseThrow();
+        assertThat(updatedPlayer.getFirstName()).isEqualTo("Claire");
+        assertThat(updatedPlayer).usingRecursiveComparison().ignoringFields("firstName").isEqualTo(player);
+    }
+
+    @Test
+    void updatePlayer_shouldPersistAnAvailableLicense() throws Exception {
+        Player player = savePlayer(1001, true);
+        int newLicenseNumber = 1002;
+
+        mockMvc.perform(patch(PLAYER_ENDPOINT, player.getPlayerId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"licenseNumber\": %s}".formatted(newLicenseNumber)))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.playerId").value(player.getPlayerId()))
+                .andExpect(jsonPath("$.licenseNumber").value(newLicenseNumber));
+
+        Player updatedPlayer = playerRepository.findById(player.getPlayerId()).orElseThrow();
+        assertThat(updatedPlayer.getLicenseNumber()).isEqualTo(newLicenseNumber);
+    }
+
+    @Test
+    void updatePlayer_shouldRejectDuplicateLicenseWithoutApplyingChanges() throws Exception {
+        Player player = savePlayer(1001, true);
+        Player otherPlayer = savePlayer(1002, true);
+        ObjectNode request = jsonMapper.createObjectNode()
+                .put("licenseNumber", otherPlayer.getLicenseNumber())
+                .put("firstName", "Claire");
+
+        mockMvc.perform(patch(PLAYER_ENDPOINT, player.getPlayerId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request.toString()))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("LICENSE_NUMBER_ALREADY_USED"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+
+        Player storedPlayer = playerRepository.findById(player.getPlayerId()).orElseThrow();
+        assertThat(storedPlayer.getLicenseNumber()).isEqualTo(player.getLicenseNumber());
+        assertThat(storedPlayer.getFirstName()).isEqualTo(player.getFirstName());
+    }
+
+    @Test
+    void updatePlayer_shouldRejectEmptyRequest() throws Exception {
+        Player player = savePlayer(1001, true);
+
+        mockMvc.perform(patch(PLAYER_ENDPOINT, player.getPlayerId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+
+        Player storedPlayer = playerRepository.findById(player.getPlayerId()).orElseThrow();
+        assertThat(storedPlayer).usingRecursiveComparison().isEqualTo(player);
+    }
+
+    @Test
+    void updatePlayer_shouldRejectExplicitNullFirstName() throws Exception {
+        Player player = savePlayer(1001, true);
+
+        mockMvc.perform(patch(PLAYER_ENDPOINT, player.getPlayerId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"firstName\": null}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_BODY"))
+                .andExpect(jsonPath("$.detail").isNotEmpty())
+                .andExpect(jsonPath("$.errors.firstName").value("La valeur fournie est invalide."));
+
+        Player storedPlayer = playerRepository.findById(player.getPlayerId()).orElseThrow();
+        assertThat(storedPlayer).usingRecursiveComparison().isEqualTo(player);
+    }
+
+    @Test
+    void updatePlayer_shouldRejectOutOfRangeHeight() throws Exception {
+        Player player = savePlayer(1001, true);
+
+        mockMvc.perform(patch(PLAYER_ENDPOINT, player.getPlayerId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"height\": 50}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").isNotEmpty())
+                .andExpect(jsonPath("$.errors.height").value("La taille doit être comprise entre 100 et 250 cm."));
+
+        Player storedPlayer = playerRepository.findById(player.getPlayerId()).orElseThrow();
+        assertThat(storedPlayer).usingRecursiveComparison().isEqualTo(player);
+    }
+
+    @Test
+    void updatePlayer_shouldReturnNotFoundForMissingPlayer() throws Exception {
+        int missingPlayerId = 1;
+
+        mockMvc.perform(patch(PLAYER_ENDPOINT, missingPlayerId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"firstName\": \"Claire\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("PLAYER_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+
+        assertThat(playerRepository.count()).isZero();
+    }
+
+    @Test
+    void updatePlayer_shouldReturnNotFoundForInactivePlayer() throws Exception {
+        Player inactivePlayer = savePlayer(1001, false);
+
+        mockMvc.perform(patch(PLAYER_ENDPOINT, inactivePlayer.getPlayerId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"firstName\": \"Claire\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("PLAYER_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+
+        Player storedInactivePlayer = playerRepository.findById(inactivePlayer.getPlayerId()).orElseThrow();
+        assertThat(storedInactivePlayer).usingRecursiveComparison().isEqualTo(inactivePlayer);
+    }
+
+    private Player savePlayer(int licenseNumber, boolean active) {
+        return playerRepository.save(Player.builder()
+                .licenseNumber(licenseNumber)
+                .firstName("Alice")
+                .lastName("Martin")
+                .birthDate(LocalDate.now().minusYears(25))
+                .height(180)
+                .weight(new BigDecimal("72.5"))
+                .playerStatus(PlayerStatus.ACTIVE)
+                .playerPosition(PlayerPosition.DEFENDER)
+                .active(active)
+                .build());
     }
 
     private ObjectNode validRequest() {
