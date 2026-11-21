@@ -53,21 +53,6 @@ class PlayerIntegrationTest {
     }
 
     @Test
-    void getAllPlayers_shouldHideInactivePlayersWithoutDeletingThem() throws Exception {
-        Player activePlayer = savePlayer(1001, true);
-        Player inactivePlayer = savePlayer(1002, false);
-
-        mockMvc.perform(get(PLAYERS_ENDPOINT))
-                .andExpect(status().isOk())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].playerId").value(activePlayer.getPlayerId()));
-
-        Player storedInactivePlayer = playerRepository.findById(inactivePlayer.getPlayerId()).orElseThrow();
-        assertThat(storedInactivePlayer.isActive()).isFalse();
-    }
-
-    @Test
     void createPlayer_shouldReturnCreatedPlayerAndPersistIt() throws Exception {
         ObjectNode request = validRequest();
         request.put("firstName", " Alice ");
@@ -206,6 +191,67 @@ class PlayerIntegrationTest {
                 .andExpect(jsonPath("$.errors.playerPosition").value("La valeur fournie est invalide."));
 
         assertThat(playerRepository.count()).isZero();
+    }
+
+    @Test
+    void getAllPlayers_shouldHideInactivePlayersWithoutDeletingThem() throws Exception {
+        Player activePlayer = savePlayer(1001, true);
+        Player inactivePlayer = savePlayer(1002, false);
+
+        mockMvc.perform(get(PLAYERS_ENDPOINT))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].playerId").value(activePlayer.getPlayerId()));
+
+        Player storedInactivePlayer = playerRepository.findById(inactivePlayer.getPlayerId()).orElseThrow();
+        assertThat(storedInactivePlayer.isActive()).isFalse();
+    }
+
+    @Test
+    void getPlayer_shouldReturnRequestedActivePlayer() throws Exception {
+        savePlayer(1001, true);
+        Player player = savePlayer(1002, true);
+
+        mockMvc.perform(get(PLAYER_ENDPOINT, player.getPlayerId()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.playerId").value(player.getPlayerId()))
+                .andExpect(jsonPath("$.licenseNumber").value(player.getLicenseNumber()))
+                .andExpect(jsonPath("$.firstName").value(player.getFirstName()))
+                .andExpect(jsonPath("$.lastName").value(player.getLastName()))
+                .andExpect(jsonPath("$.birthDate").value(player.getBirthDate().toString()))
+                .andExpect(jsonPath("$.height").value(player.getHeight()))
+                .andExpect(jsonPath("$.weight").value(player.getWeight().doubleValue()))
+                .andExpect(jsonPath("$.playerStatus").value(player.getPlayerStatus().name()))
+                .andExpect(jsonPath("$.playerPosition").value(player.getPlayerPosition().name()));
+    }
+
+    @Test
+    void getPlayer_shouldReturnNotFoundForMissingPlayer() throws Exception {
+        int missingPlayerId = 1;
+
+        mockMvc.perform(get(PLAYER_ENDPOINT, missingPlayerId))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("PLAYER_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+
+        assertThat(playerRepository.count()).isZero();
+    }
+
+    @Test
+    void getPlayer_shouldReturnNotFoundForInactivePlayer() throws Exception {
+        Player inactivePlayer = savePlayer(1001, false);
+
+        mockMvc.perform(get(PLAYER_ENDPOINT, inactivePlayer.getPlayerId()))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("PLAYER_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+
+        Player storedInactivePlayer = playerRepository.findById(inactivePlayer.getPlayerId()).orElseThrow();
+        assertThat(storedInactivePlayer.isActive()).isFalse();
     }
 
     @Test

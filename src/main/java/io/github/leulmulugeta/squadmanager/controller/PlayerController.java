@@ -19,16 +19,22 @@ public class PlayerController {
 
     private final PlayerService playerService;
 
+    @PostMapping
+    public ResponseEntity<PlayerResponse> createPlayer(@Valid @RequestBody CreatePlayerRequest request) {
+        PlayerResponse response = playerService.createPlayer(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
     @GetMapping
     public ResponseEntity<List<PlayerResponse>> getAllPlayers() {
         List<PlayerResponse> response = playerService.getAllPlayers();
         return ResponseEntity.ok(response);
     }
 
-    @PostMapping
-    public ResponseEntity<PlayerResponse> createPlayer(@Valid @RequestBody CreatePlayerRequest request) {
-        PlayerResponse response = playerService.createPlayer(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    @GetMapping("/{playerId}")
+    public ResponseEntity<PlayerResponse> getPlayer(@PathVariable Integer playerId) {
+        PlayerResponse response = playerService.getPlayer(playerId);
+        return ResponseEntity.ok(response);
     }
 
     @PatchMapping("/{playerId}")

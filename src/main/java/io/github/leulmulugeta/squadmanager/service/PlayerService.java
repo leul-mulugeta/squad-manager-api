@@ -34,15 +34,6 @@ public class PlayerService {
                 .build();
     }
 
-    @Transactional(readOnly = true)
-    public List<PlayerResponse> getAllPlayers() {
-        List<Player> players = playerRepository.findAllByActiveTrue();
-
-        return players.stream()
-                .map(PlayerService::toResponse)
-                .toList();
-    }
-
     @Transactional
     public PlayerResponse createPlayer(CreatePlayerRequest request) {
         if (playerRepository.existsByLicenseNumber(request.getLicenseNumber())) {
@@ -64,6 +55,23 @@ public class PlayerService {
         return PlayerService.toResponse(savedPlayer);
     }
 
+    @Transactional(readOnly = true)
+    public List<PlayerResponse> getAllPlayers() {
+        List<Player> players = playerRepository.findAllByActiveTrue();
+
+        return players.stream()
+                .map(PlayerService::toResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public PlayerResponse getPlayer(Integer playerId) {
+        Player player = playerRepository.findByPlayerIdAndActiveTrue(playerId)
+                .orElseThrow(PlayerNotFoundException::new);
+
+        return PlayerService.toResponse(player);
+    }
+
     @Transactional
     public PlayerResponse updatePlayer(Integer playerId, UpdatePlayerRequest request) {
         Integer requestLicenseNumber = request.getLicenseNumber();
@@ -72,7 +80,7 @@ public class PlayerService {
             throw new EmptyUpdateException();
         }
 
-        Player player = playerRepository.findByPlayerIdAndActiveTrue(playerId)
+        Player player = playerRepository.findForUpdateByPlayerIdAndActiveTrue(playerId)
                 .orElseThrow(PlayerNotFoundException::new);
 
         if (requestLicenseNumber != null) {
@@ -118,7 +126,7 @@ public class PlayerService {
 
     @Transactional
     public void deletePlayer(Integer playerId) {
-        Player player = playerRepository.findByPlayerIdAndActiveTrue(playerId)
+        Player player = playerRepository.findForUpdateByPlayerIdAndActiveTrue(playerId)
                 .orElseThrow(PlayerNotFoundException::new);
 
         player.setActive(false);

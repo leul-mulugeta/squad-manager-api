@@ -10,10 +10,12 @@ import java.util.Optional;
 
 public interface PlayerRepository extends JpaRepository<Player, Integer> {
 
-    List<Player> findAllByActiveTrue();
-
     boolean existsByLicenseNumber(Integer licenseNumber);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<Player> findAllByActiveTrue();
+
     Optional<Player> findByPlayerIdAndActiveTrue(Integer playerId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Player> findForUpdateByPlayerIdAndActiveTrue(Integer playerId);
 }
