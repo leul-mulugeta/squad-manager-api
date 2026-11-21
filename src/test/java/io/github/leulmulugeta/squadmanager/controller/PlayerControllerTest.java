@@ -11,6 +11,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -20,6 +21,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(PlayerController.class)
 public class PlayerControllerTest {
+
+    private static final String PLAYERS_ENDPOINT = "/players";
 
     @Autowired
     private MockMvc mockMvc;
@@ -36,7 +39,7 @@ public class PlayerControllerTest {
                 .lastName("Maignan")
                 .birthDate(LocalDate.of(1995, 7, 3))
                 .height(191)
-                .weight(89.0f)
+                .weight(new BigDecimal("89.0"))
                 .playerStatus(PlayerStatus.ACTIVE)
                 .playerPosition(PlayerPosition.GOALKEEPER)
                 .build();
@@ -48,14 +51,14 @@ public class PlayerControllerTest {
                 .lastName("Konaté")
                 .birthDate(LocalDate.of(1999, 5, 25))
                 .height(194)
-                .weight(95.0f)
+                .weight(new BigDecimal("95.0"))
                 .playerStatus(PlayerStatus.INJURED)
                 .playerPosition(PlayerPosition.DEFENDER)
                 .build();
 
         when(playerService.getAllPlayers()).thenReturn(List.of(response1, response2));
 
-        mockMvc.perform(get("/players"))
+        mockMvc.perform(get(PLAYERS_ENDPOINT))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.length()").value(2))
@@ -65,7 +68,7 @@ public class PlayerControllerTest {
                 .andExpect(jsonPath("$[0].lastName").value("Maignan"))
                 .andExpect(jsonPath("$[0].birthDate").value(LocalDate.of(1995, 7, 3).toString()))
                 .andExpect(jsonPath("$[0].height").value(191))
-                .andExpect(jsonPath("$[0].weight").value(89.0f))
+                .andExpect(jsonPath("$[0].weight").value(89.0))
                 .andExpect(jsonPath("$[0].playerStatus").value("ACTIVE"))
                 .andExpect(jsonPath("$[0].playerPosition").value("GOALKEEPER"))
                 .andExpect(jsonPath("$[1].playerId").value(2))
@@ -77,7 +80,7 @@ public class PlayerControllerTest {
     void getAllPlayers_shouldReturnEmptyJsonArray() throws Exception {
         when(playerService.getAllPlayers()).thenReturn(List.of());
 
-        mockMvc.perform(get("/players"))
+        mockMvc.perform(get(PLAYERS_ENDPOINT))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(content().json("[]"));

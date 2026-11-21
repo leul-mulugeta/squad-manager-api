@@ -1,6 +1,8 @@
 package io.github.leulmulugeta.squadmanager.service;
 
+import io.github.leulmulugeta.squadmanager.dto.CreatePlayerRequest;
 import io.github.leulmulugeta.squadmanager.dto.PlayerResponse;
+import io.github.leulmulugeta.squadmanager.exception.LicenseNumberAlreadyUsedException;
 import io.github.leulmulugeta.squadmanager.model.Player;
 import io.github.leulmulugeta.squadmanager.repository.PlayerRepository;
 import lombok.RequiredArgsConstructor;
@@ -36,5 +38,27 @@ public class PlayerService {
         return players.stream()
                 .map(PlayerService::toResponse)
                 .toList();
+    }
+
+    @Transactional
+    public PlayerResponse createPlayer(CreatePlayerRequest request) {
+        if (playerRepository.existsByLicenseNumber(request.getLicenseNumber())) {
+            throw new LicenseNumberAlreadyUsedException();
+        }
+
+        Player player = Player.builder()
+                .licenseNumber(request.getLicenseNumber())
+                .firstName(request.getFirstName())
+                .lastName(request.getLastName())
+                .birthDate(request.getBirthDate())
+                .height(request.getHeight())
+                .weight(request.getWeight())
+                .playerStatus(request.getPlayerStatus())
+                .playerPosition(request.getPlayerPosition())
+                .build();
+
+        Player savedPlayer = playerRepository.save(player);
+
+        return PlayerService.toResponse(savedPlayer);
     }
 }

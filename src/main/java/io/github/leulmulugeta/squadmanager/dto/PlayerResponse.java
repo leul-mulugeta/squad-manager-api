@@ -6,6 +6,7 @@ import io.github.leulmulugeta.squadmanager.model.enums.PlayerStatus;
 import lombok.Builder;
 import lombok.Getter;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @Getter
@@ -22,7 +23,7 @@ public class PlayerResponse {
     private String lastName;
     private LocalDate birthDate;
     private Integer height;
-    private Float weight;
+    private BigDecimal weight;
     private PlayerStatus playerStatus;
     private PlayerPosition playerPosition;
 }

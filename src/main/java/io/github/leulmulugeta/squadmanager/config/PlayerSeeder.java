@@ -8,6 +8,7 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -18,47 +19,52 @@ public class PlayerSeeder {
     CommandLineRunner initDatabase(PlayerRepository playerRepository) {
         return args -> {
             if (playerRepository.count() == 0) {
-                Player maignan = createPlayer(
-                        1001, "Mike", "Maignan",
-                        LocalDate.of(1995, 7, 3), 191, 89.0f,
-                        PlayerPosition.GOALKEEPER, PlayerStatus.ACTIVE
-                );
+                Player maignan = Player.builder()
+                        .licenseNumber(1001)
+                        .firstName("Mike")
+                        .lastName("Maignan")
+                        .birthDate(LocalDate.of(1995, 7, 3))
+                        .height(191)
+                        .weight(new BigDecimal("89.0"))
+                        .playerPosition(PlayerPosition.GOALKEEPER)
+                        .playerStatus(PlayerStatus.ACTIVE)
+                        .build();
 
-                Player konate = createPlayer(
-                        1002, "Ibrahima", "Konaté",
-                        LocalDate.of(1999, 5, 25), 194, 95.0f,
-                        PlayerPosition.DEFENDER, PlayerStatus.INJURED
-                );
+                Player konate = Player.builder()
+                        .licenseNumber(1002)
+                        .firstName("Ibrahima")
+                        .lastName("Konaté")
+                        .birthDate(LocalDate.of(1999, 5, 25))
+                        .height(194)
+                        .weight(new BigDecimal("95.0"))
+                        .playerPosition(PlayerPosition.DEFENDER)
+                        .playerStatus(PlayerStatus.INJURED)
+                        .build();
 
-                Player tchouameni = createPlayer(
-                        1003, "Aurélien", "Tchouaméni",
-                        LocalDate.of(2000, 1, 27), 187, 81.0f,
-                        PlayerPosition.MIDFIELDER, PlayerStatus.SUSPENDED
-                );
+                Player tchouameni = Player.builder()
+                        .licenseNumber(1003)
+                        .firstName("Aurélien")
+                        .lastName("Tchouaméni")
+                        .birthDate(LocalDate.of(2000, 1, 27))
+                        .height(187)
+                        .weight(new BigDecimal("81.0"))
+                        .playerPosition(PlayerPosition.MIDFIELDER)
+                        .playerStatus(PlayerStatus.SUSPENDED)
+                        .build();
 
-                Player mbappe = createPlayer(
-                        1004, "Kylian", "Mbappé",
-                        LocalDate.of(1998, 12, 20), 178, 75.0f,
-                        PlayerPosition.FORWARD, PlayerStatus.ABSENT
-                );
+                Player mbappe = Player.builder()
+                        .licenseNumber(1004)
+                        .firstName("Kylian")
+                        .lastName("Mbappé")
+                        .birthDate(LocalDate.of(1998, 12, 20))
+                        .height(178)
+                        .weight(new BigDecimal("75.0"))
+                        .playerPosition(PlayerPosition.FORWARD)
+                        .playerStatus(PlayerStatus.ABSENT)
+                        .build();
 
                 playerRepository.saveAll(List.of(maignan, konate, tchouameni, mbappe));
             }
         };
-    }
-
-    private Player createPlayer(Integer licenseNumber, String firstName, String lastName,
-                                LocalDate birthDate, Integer height, Float weight,
-                                PlayerPosition position, PlayerStatus status) {
-        Player player = new Player();
-        player.setLicenseNumber(licenseNumber);
-        player.setFirstName(firstName);
-        player.setLastName(lastName);
-        player.setBirthDate(birthDate);
-        player.setHeight(height);
-        player.setWeight(weight);
-        player.setPlayerPosition(position);
-        player.setPlayerStatus(status);
-        return player;
     }
 }
