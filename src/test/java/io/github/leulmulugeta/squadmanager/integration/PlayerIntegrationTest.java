@@ -13,6 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -70,8 +71,8 @@ class PlayerIntegrationTest {
                 .andExpect(jsonPath("$.birthDate").value(request.get("birthDate").asString()))
                 .andExpect(jsonPath("$.height").value(180))
                 .andExpect(jsonPath("$.weight").value(72.5))
-                .andExpect(jsonPath("$.playerStatus").value("ACTIVE"))
-                .andExpect(jsonPath("$.playerPosition").value("DEFENDER"))
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.position").value("DEFENDER"))
                 .andReturn();
 
         List<Player> players = playerRepository.findAll();
@@ -80,15 +81,17 @@ class PlayerIntegrationTest {
         int returnedId = jsonMapper.readTree(result.getResponse().getContentAsString())
                 .get("playerId").asInt();
         assertThat(savedPlayer.getPlayerId()).isEqualTo(returnedId);
+        assertThat(result.getResponse().getHeader(HttpHeaders.LOCATION))
+                .isEqualTo("http://localhost" + PLAYERS_ENDPOINT + "/" + savedPlayer.getPlayerId());
         assertThat(savedPlayer.getLicenseNumber()).isEqualTo(1001);
         assertThat(savedPlayer.getFirstName()).isEqualTo("Alice");
         assertThat(savedPlayer.getLastName()).isEqualTo("Martin");
         assertThat(savedPlayer.getBirthDate()).isEqualTo(LocalDate.parse(request.get("birthDate").asString()));
         assertThat(savedPlayer.getHeight()).isEqualTo(180);
         assertThat(savedPlayer.getWeight()).isEqualByComparingTo("72.5");
-        assertThat(savedPlayer.getPlayerStatus()).isEqualTo(PlayerStatus.ACTIVE);
-        assertThat(savedPlayer.getPlayerPosition()).isEqualTo(PlayerPosition.DEFENDER);
-        assertThat(savedPlayer.isActive()).isTrue();
+        assertThat(savedPlayer.getStatus()).isEqualTo(PlayerStatus.ACTIVE);
+        assertThat(savedPlayer.getPosition()).isEqualTo(PlayerPosition.DEFENDER);
+        assertThat(savedPlayer.isDeleted()).isFalse();
     }
 
     @Test
@@ -117,8 +120,8 @@ class PlayerIntegrationTest {
                 .birthDate(LocalDate.parse(request.get("birthDate").asString()))
                 .height(185)
                 .weight(new BigDecimal("80.0"))
-                .playerStatus(PlayerStatus.ACTIVE)
-                .playerPosition(PlayerPosition.FORWARD)
+                .status(PlayerStatus.ACTIVE)
+                .position(PlayerPosition.FORWARD)
                 .build();
 
         DataIntegrityViolationException exception = assertThrows(
@@ -177,7 +180,7 @@ class PlayerIntegrationTest {
     @Test
     void createPlayer_shouldRejectNumericPositionWithoutSaving() throws Exception {
         ObjectNode request = validRequest();
-        request.put("playerPosition", 0);
+        request.put("position", 0);
 
         mockMvc.perform(post(PLAYERS_ENDPOINT)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -188,15 +191,15 @@ class PlayerIntegrationTest {
                 .andExpect(jsonPath("$.detail").isString())
                 .andExpect(jsonPath("$.detail").isNotEmpty())
                 .andExpect(jsonPath("$.errors.length()").value(1))
-                .andExpect(jsonPath("$.errors.playerPosition").value("La valeur fournie est invalide."));
+                .andExpect(jsonPath("$.errors.position").value("La valeur fournie est invalide."));
 
         assertThat(playerRepository.count()).isZero();
     }
 
     @Test
     void getAllPlayers_shouldHideInactivePlayersWithoutDeletingThem() throws Exception {
-        Player activePlayer = savePlayer(1001, true);
-        Player inactivePlayer = savePlayer(1002, false);
+        Player activePlayer = savePlayer(1001);
+        Player inactivePlayer = saveDeletedPlayer(1002);
 
         mockMvc.perform(get(PLAYERS_ENDPOINT))
                 .andExpect(status().isOk())
@@ -205,13 +208,13 @@ class PlayerIntegrationTest {
                 .andExpect(jsonPath("$[0].playerId").value(activePlayer.getPlayerId()));
 
         Player storedInactivePlayer = playerRepository.findById(inactivePlayer.getPlayerId()).orElseThrow();
-        assertThat(storedInactivePlayer.isActive()).isFalse();
+        assertThat(storedInactivePlayer.isDeleted()).isTrue();
     }
 
     @Test
     void getPlayer_shouldReturnRequestedActivePlayer() throws Exception {
-        savePlayer(1001, true);
-        Player player = savePlayer(1002, true);
+        savePlayer(1001);
+        Player player = savePlayer(1002);
 
         mockMvc.perform(get(PLAYER_ENDPOINT, player.getPlayerId()))
                 .andExpect(status().isOk())
@@ -223,8 +226,8 @@ class PlayerIntegrationTest {
                 .andExpect(jsonPath("$.birthDate").value(player.getBirthDate().toString()))
                 .andExpect(jsonPath("$.height").value(player.getHeight()))
                 .andExpect(jsonPath("$.weight").value(player.getWeight().doubleValue()))
-                .andExpect(jsonPath("$.playerStatus").value(player.getPlayerStatus().name()))
-                .andExpect(jsonPath("$.playerPosition").value(player.getPlayerPosition().name()));
+                .andExpect(jsonPath("$.status").value(player.getStatus().name()))
+                .andExpect(jsonPath("$.position").value(player.getPosition().name()));
     }
 
     @Test
@@ -242,7 +245,7 @@ class PlayerIntegrationTest {
 
     @Test
     void getPlayer_shouldReturnNotFoundForInactivePlayer() throws Exception {
-        Player inactivePlayer = savePlayer(1001, false);
+        Player inactivePlayer = saveDeletedPlayer(1001);
 
         mockMvc.perform(get(PLAYER_ENDPOINT, inactivePlayer.getPlayerId()))
                 .andExpect(status().isNotFound())
@@ -251,12 +254,12 @@ class PlayerIntegrationTest {
                 .andExpect(jsonPath("$.detail").isNotEmpty());
 
         Player storedInactivePlayer = playerRepository.findById(inactivePlayer.getPlayerId()).orElseThrow();
-        assertThat(storedInactivePlayer.isActive()).isFalse();
+        assertThat(storedInactivePlayer.isDeleted()).isTrue();
     }
 
     @Test
     void updatePlayer_shouldKeepCurrentLicenseAndOnlyChangeProvidedFields() throws Exception {
-        Player player = savePlayer(1001, true);
+        Player player = savePlayer(1001);
         ObjectNode request = jsonMapper.createObjectNode()
                 .put("firstName", "Claire")
                 .put("licenseNumber", player.getLicenseNumber());
@@ -278,7 +281,7 @@ class PlayerIntegrationTest {
 
     @Test
     void updatePlayer_shouldPersistAnAvailableLicense() throws Exception {
-        Player player = savePlayer(1001, true);
+        Player player = savePlayer(1001);
         int newLicenseNumber = 1002;
 
         mockMvc.perform(patch(PLAYER_ENDPOINT, player.getPlayerId())
@@ -295,8 +298,8 @@ class PlayerIntegrationTest {
 
     @Test
     void updatePlayer_shouldRejectDuplicateLicenseWithoutApplyingChanges() throws Exception {
-        Player player = savePlayer(1001, true);
-        Player otherPlayer = savePlayer(1002, true);
+        Player player = savePlayer(1001);
+        Player otherPlayer = savePlayer(1002);
         ObjectNode request = jsonMapper.createObjectNode()
                 .put("licenseNumber", otherPlayer.getLicenseNumber())
                 .put("firstName", "Claire");
@@ -316,7 +319,7 @@ class PlayerIntegrationTest {
 
     @Test
     void updatePlayer_shouldRejectEmptyRequest() throws Exception {
-        Player player = savePlayer(1001, true);
+        Player player = savePlayer(1001);
 
         mockMvc.perform(patch(PLAYER_ENDPOINT, player.getPlayerId())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -332,7 +335,7 @@ class PlayerIntegrationTest {
 
     @Test
     void updatePlayer_shouldRejectExplicitNullFirstName() throws Exception {
-        Player player = savePlayer(1001, true);
+        Player player = savePlayer(1001);
 
         mockMvc.perform(patch(PLAYER_ENDPOINT, player.getPlayerId())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -349,7 +352,7 @@ class PlayerIntegrationTest {
 
     @Test
     void updatePlayer_shouldRejectOutOfRangeHeight() throws Exception {
-        Player player = savePlayer(1001, true);
+        Player player = savePlayer(1001);
 
         mockMvc.perform(patch(PLAYER_ENDPOINT, player.getPlayerId())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -380,7 +383,7 @@ class PlayerIntegrationTest {
 
     @Test
     void updatePlayer_shouldReturnNotFoundForInactivePlayer() throws Exception {
-        Player inactivePlayer = savePlayer(1001, false);
+        Player inactivePlayer = saveDeletedPlayer(1001);
 
         mockMvc.perform(patch(PLAYER_ENDPOINT, inactivePlayer.getPlayerId())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -396,15 +399,15 @@ class PlayerIntegrationTest {
 
     @Test
     void deletePlayer_shouldArchiveActivePlayerAndHideItFromList() throws Exception {
-        Player player = savePlayer(1001, true);
-        Player otherPlayer = savePlayer(1002, true);
+        Player player = savePlayer(1001);
+        Player otherPlayer = savePlayer(1002);
 
         mockMvc.perform(delete(PLAYER_ENDPOINT, player.getPlayerId()))
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
 
         Player archivedPlayer = playerRepository.findById(player.getPlayerId()).orElseThrow();
-        assertThat(archivedPlayer.isActive()).isFalse();
+        assertThat(archivedPlayer.isDeleted()).isTrue();
 
         mockMvc.perform(get(PLAYERS_ENDPOINT))
                 .andExpect(status().isOk())
@@ -428,7 +431,7 @@ class PlayerIntegrationTest {
 
     @Test
     void deletePlayer_shouldReturnNotFoundWhenDeletedAgain() throws Exception {
-        Player player = savePlayer(1001, true);
+        Player player = savePlayer(1001);
 
         mockMvc.perform(delete(PLAYER_ENDPOINT, player.getPlayerId()))
                 .andExpect(status().isNoContent());
@@ -440,21 +443,27 @@ class PlayerIntegrationTest {
                 .andExpect(jsonPath("$.detail").isNotEmpty());
 
         Player archivedPlayer = playerRepository.findById(player.getPlayerId()).orElseThrow();
-        assertThat(archivedPlayer.isActive()).isFalse();
+        assertThat(archivedPlayer.isDeleted()).isTrue();
     }
 
-    private Player savePlayer(int licenseNumber, boolean active) {
-        return playerRepository.save(Player.builder()
+    private Player savePlayer(int licenseNumber) {
+        return playerRepository.save(playerBuilder(licenseNumber).build());
+    }
+
+    private Player saveDeletedPlayer(int licenseNumber) {
+        return playerRepository.save(playerBuilder(licenseNumber).deleted(true).build());
+    }
+
+    private Player.PlayerBuilder playerBuilder(int licenseNumber) {
+        return Player.builder()
                 .licenseNumber(licenseNumber)
                 .firstName("Alice")
                 .lastName("Martin")
                 .birthDate(LocalDate.now().minusYears(25))
                 .height(180)
                 .weight(new BigDecimal("72.5"))
-                .playerStatus(PlayerStatus.ACTIVE)
-                .playerPosition(PlayerPosition.DEFENDER)
-                .active(active)
-                .build());
+                .status(PlayerStatus.ACTIVE)
+                .position(PlayerPosition.DEFENDER);
     }
 
     private ObjectNode validRequest() {
@@ -465,7 +474,7 @@ class PlayerIntegrationTest {
                 .put("birthDate", LocalDate.now().minusYears(25).toString())
                 .put("height", 180)
                 .put("weight", new BigDecimal("72.5"))
-                .put("playerStatus", "ACTIVE")
-                .put("playerPosition", "DEFENDER");
+                .put("status", "ACTIVE")
+                .put("position", "DEFENDER");
     }
 }

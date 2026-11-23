@@ -48,11 +48,11 @@ public class UpdatePlayerRequest {
 
     @JsonSetter(nulls = Nulls.FAIL)
     @JsonFormat(with = JsonFormat.Feature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
-    private PlayerStatus playerStatus;
+    private PlayerStatus status;
 
     @JsonSetter(nulls = Nulls.FAIL)
     @JsonFormat(with = JsonFormat.Feature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
-    private PlayerPosition playerPosition;
+    private PlayerPosition position;
 
     public void setFirstName(String firstName) {
         this.firstName = firstName == null ? null : firstName.strip();
@@ -64,6 +64,6 @@ public class UpdatePlayerRequest {
 
     public boolean hasChanges() {
         return licenseNumber != null || firstName != null || lastName != null || birthDate != null
-                || height != null || weight != null || playerStatus != null || playerPosition != null;
+                || height != null || weight != null || status != null || position != null;
     }
 }

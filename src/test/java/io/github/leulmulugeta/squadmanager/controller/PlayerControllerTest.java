@@ -40,8 +40,8 @@ public class PlayerControllerTest {
                 .birthDate(LocalDate.of(1995, 7, 3))
                 .height(191)
                 .weight(new BigDecimal("89.0"))
-                .playerStatus(PlayerStatus.ACTIVE)
-                .playerPosition(PlayerPosition.GOALKEEPER)
+                .status(PlayerStatus.ACTIVE)
+                .position(PlayerPosition.GOALKEEPER)
                 .build();
 
         PlayerResponse response2 = PlayerResponse.builder()
@@ -52,8 +52,8 @@ public class PlayerControllerTest {
                 .birthDate(LocalDate.of(1999, 5, 25))
                 .height(194)
                 .weight(new BigDecimal("95.0"))
-                .playerStatus(PlayerStatus.INJURED)
-                .playerPosition(PlayerPosition.DEFENDER)
+                .status(PlayerStatus.INJURED)
+                .position(PlayerPosition.DEFENDER)
                 .build();
 
         when(playerService.getAllPlayers()).thenReturn(List.of(response1, response2));
@@ -69,8 +69,8 @@ public class PlayerControllerTest {
                 .andExpect(jsonPath("$[0].birthDate").value(LocalDate.of(1995, 7, 3).toString()))
                 .andExpect(jsonPath("$[0].height").value(191))
                 .andExpect(jsonPath("$[0].weight").value(89.0))
-                .andExpect(jsonPath("$[0].playerStatus").value("ACTIVE"))
-                .andExpect(jsonPath("$[0].playerPosition").value("GOALKEEPER"))
+                .andExpect(jsonPath("$[0].status").value("ACTIVE"))
+                .andExpect(jsonPath("$[0].position").value("GOALKEEPER"))
                 .andExpect(jsonPath("$[1].playerId").value(2))
                 .andExpect(jsonPath("$[1].firstName").value("Ibrahima"));
 

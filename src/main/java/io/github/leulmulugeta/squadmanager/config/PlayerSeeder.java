@@ -26,8 +26,8 @@ public class PlayerSeeder {
                         .birthDate(LocalDate.of(1995, 7, 3))
                         .height(191)
                         .weight(new BigDecimal("89.0"))
-                        .playerPosition(PlayerPosition.GOALKEEPER)
-                        .playerStatus(PlayerStatus.ACTIVE)
+                        .position(PlayerPosition.GOALKEEPER)
+                        .status(PlayerStatus.ACTIVE)
                         .build();
 
                 Player konate = Player.builder()
@@ -37,8 +37,8 @@ public class PlayerSeeder {
                         .birthDate(LocalDate.of(1999, 5, 25))
                         .height(194)
                         .weight(new BigDecimal("95.0"))
-                        .playerPosition(PlayerPosition.DEFENDER)
-                        .playerStatus(PlayerStatus.INJURED)
+                        .position(PlayerPosition.DEFENDER)
+                        .status(PlayerStatus.INJURED)
                         .build();
 
                 Player tchouameni = Player.builder()
@@ -48,8 +48,8 @@ public class PlayerSeeder {
                         .birthDate(LocalDate.of(2000, 1, 27))
                         .height(187)
                         .weight(new BigDecimal("81.0"))
-                        .playerPosition(PlayerPosition.MIDFIELDER)
-                        .playerStatus(PlayerStatus.SUSPENDED)
+                        .position(PlayerPosition.MIDFIELDER)
+                        .status(PlayerStatus.SUSPENDED)
                         .build();
 
                 Player mbappe = Player.builder()
@@ -59,8 +59,8 @@ public class PlayerSeeder {
                         .birthDate(LocalDate.of(1998, 12, 20))
                         .height(178)
                         .weight(new BigDecimal("75.0"))
-                        .playerPosition(PlayerPosition.FORWARD)
-                        .playerStatus(PlayerStatus.ABSENT)
+                        .position(PlayerPosition.FORWARD)
+                        .status(PlayerStatus.ABSENT)
                         .build();
 
                 playerRepository.saveAll(List.of(maignan, konate, tchouameni, mbappe));

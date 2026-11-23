@@ -6,10 +6,11 @@ import io.github.leulmulugeta.squadmanager.dto.UpdatePlayerRequest;
 import io.github.leulmulugeta.squadmanager.service.PlayerService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import java.net.URI;
 import java.util.List;
 
 @RestController
@@ -22,7 +23,11 @@ public class PlayerController {
     @PostMapping
     public ResponseEntity<PlayerResponse> createPlayer(@Valid @RequestBody CreatePlayerRequest request) {
         PlayerResponse response = playerService.createPlayer(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        URI location = ServletUriComponentsBuilder.fromCurrentRequestUri()
+                .pathSegment("{playerId}")
+                .buildAndExpand(response.getPlayerId())
+                .toUri();
+        return ResponseEntity.created(location).body(response);
     }
 
     @GetMapping

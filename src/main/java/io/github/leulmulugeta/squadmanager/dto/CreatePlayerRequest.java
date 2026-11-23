@@ -45,11 +45,11 @@ public class CreatePlayerRequest {
 
     @NotNull(message = "Le statut du joueur est absent ou invalide.")
     @JsonFormat(with = JsonFormat.Feature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
-    private PlayerStatus playerStatus;
+    private PlayerStatus status;
 
     @NotNull(message = "Le poste du joueur est absent ou invalide.")
     @JsonFormat(with = JsonFormat.Feature.READ_UNKNOWN_ENUM_VALUES_AS_NULL)
-    private PlayerPosition playerPosition;
+    private PlayerPosition position;
 
     public void setFirstName(String firstName) {
         this.firstName = firstName == null ? null : firstName.strip();

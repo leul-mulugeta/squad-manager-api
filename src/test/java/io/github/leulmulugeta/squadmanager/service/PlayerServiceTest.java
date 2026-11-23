@@ -37,8 +37,8 @@ public class PlayerServiceTest {
                 .birthDate(LocalDate.of(1995, 7, 3))
                 .height(191)
                 .weight(new BigDecimal("89.0"))
-                .playerStatus(PlayerStatus.ACTIVE)
-                .playerPosition(PlayerPosition.GOALKEEPER)
+                .status(PlayerStatus.ACTIVE)
+                .position(PlayerPosition.GOALKEEPER)
                 .build();
 
         Player player2 = Player.builder()
@@ -49,11 +49,11 @@ public class PlayerServiceTest {
                 .birthDate(LocalDate.of(1999, 5, 25))
                 .height(194)
                 .weight(new BigDecimal("95.0"))
-                .playerStatus(PlayerStatus.INJURED)
-                .playerPosition(PlayerPosition.DEFENDER)
+                .status(PlayerStatus.INJURED)
+                .position(PlayerPosition.DEFENDER)
                 .build();
 
-        when(playerRepository.findAllByActiveTrue()).thenReturn(List.of(player1, player2));
+        when(playerRepository.findAllByDeletedFalse()).thenReturn(List.of(player1, player2));
 
         List<PlayerResponse> responses = playerService.getAllPlayers();
 
@@ -66,8 +66,8 @@ public class PlayerServiceTest {
         assertThat(responses.getFirst().getBirthDate()).isEqualTo(LocalDate.of(1995, 7, 3));
         assertThat(responses.getFirst().getHeight()).isEqualTo(191);
         assertThat(responses.getFirst().getWeight()).isEqualTo(new BigDecimal("89.0"));
-        assertThat(responses.getFirst().getPlayerStatus()).isEqualTo(PlayerStatus.ACTIVE);
-        assertThat(responses.getFirst().getPlayerPosition()).isEqualTo(PlayerPosition.GOALKEEPER);
+        assertThat(responses.getFirst().getStatus()).isEqualTo(PlayerStatus.ACTIVE);
+        assertThat(responses.getFirst().getPosition()).isEqualTo(PlayerPosition.GOALKEEPER);
 
         assertThat(responses.getLast().getPlayerId()).isEqualTo(2);
         assertThat(responses.getLast().getFirstName()).isEqualTo("Ibrahima");
@@ -75,7 +75,7 @@ public class PlayerServiceTest {
 
     @Test
     public void getAllPlayers_shouldReturnEmptyList() {
-        when(playerRepository.findAllByActiveTrue()).thenReturn(List.of());
+        when(playerRepository.findAllByDeletedFalse()).thenReturn(List.of());
 
         List<PlayerResponse> responses = playerService.getAllPlayers();
 

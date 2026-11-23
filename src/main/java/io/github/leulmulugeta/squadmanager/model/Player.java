@@ -37,11 +37,11 @@ public class Player {
     private BigDecimal weight;
 
     @Enumerated(EnumType.STRING)
-    private PlayerStatus playerStatus;
+    private PlayerStatus status;
 
     @Enumerated(EnumType.STRING)
-    private PlayerPosition playerPosition;
+    private PlayerPosition position;
 
     @Builder.Default
-    private boolean active = true;
+    private boolean deleted = false;
 }

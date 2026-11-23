@@ -29,8 +29,8 @@ public class PlayerService {
                 .birthDate(player.getBirthDate())
                 .height(player.getHeight())
                 .weight(player.getWeight())
-                .playerStatus(player.getPlayerStatus())
-                .playerPosition(player.getPlayerPosition())
+                .status(player.getStatus())
+                .position(player.getPosition())
                 .build();
     }
 
@@ -47,8 +47,8 @@ public class PlayerService {
                 .birthDate(request.getBirthDate())
                 .height(request.getHeight())
                 .weight(request.getWeight())
-                .playerStatus(request.getPlayerStatus())
-                .playerPosition(request.getPlayerPosition())
+                .status(request.getStatus())
+                .position(request.getPosition())
                 .build();
 
         Player savedPlayer = playerRepository.save(player);
@@ -57,7 +57,7 @@ public class PlayerService {
 
     @Transactional(readOnly = true)
     public List<PlayerResponse> getAllPlayers() {
-        List<Player> players = playerRepository.findAllByActiveTrue();
+        List<Player> players = playerRepository.findAllByDeletedFalse();
 
         return players.stream()
                 .map(PlayerService::toResponse)
@@ -66,7 +66,7 @@ public class PlayerService {
 
     @Transactional(readOnly = true)
     public PlayerResponse getPlayer(Integer playerId) {
-        Player player = playerRepository.findByPlayerIdAndActiveTrue(playerId)
+        Player player = playerRepository.findByPlayerIdAndDeletedFalse(playerId)
                 .orElseThrow(PlayerNotFoundException::new);
 
         return PlayerService.toResponse(player);
@@ -80,7 +80,7 @@ public class PlayerService {
             throw new EmptyUpdateException();
         }
 
-        Player player = playerRepository.findForUpdateByPlayerIdAndActiveTrue(playerId)
+        Player player = playerRepository.findForUpdateByPlayerIdAndDeletedFalse(playerId)
                 .orElseThrow(PlayerNotFoundException::new);
 
         if (requestLicenseNumber != null) {
@@ -112,12 +112,12 @@ public class PlayerService {
             player.setWeight(request.getWeight());
         }
 
-        if (request.getPlayerStatus() != null) {
-            player.setPlayerStatus(request.getPlayerStatus());
+        if (request.getStatus() != null) {
+            player.setStatus(request.getStatus());
         }
 
-        if (request.getPlayerPosition() != null) {
-            player.setPlayerPosition(request.getPlayerPosition());
+        if (request.getPosition() != null) {
+            player.setPosition(request.getPosition());
         }
 
         Player savedPlayer = playerRepository.save(player);
@@ -126,10 +126,10 @@ public class PlayerService {
 
     @Transactional
     public void deletePlayer(Integer playerId) {
-        Player player = playerRepository.findForUpdateByPlayerIdAndActiveTrue(playerId)
+        Player player = playerRepository.findForUpdateByPlayerIdAndDeletedFalse(playerId)
                 .orElseThrow(PlayerNotFoundException::new);
 
-        player.setActive(false);
+        player.setDeleted(true);
         playerRepository.save(player);
     }
 }

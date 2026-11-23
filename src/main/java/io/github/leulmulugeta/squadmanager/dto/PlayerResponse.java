@@ -13,7 +13,7 @@ import java.time.LocalDate;
 @Builder
 @JsonPropertyOrder({
         "playerId", "licenseNumber", "firstName", "lastName",
-        "birthDate", "height", "weight", "playerStatus", "playerPosition"
+        "birthDate", "height", "weight", "status", "position"
 })
 public class PlayerResponse {
 
@@ -24,6 +24,6 @@ public class PlayerResponse {
     private LocalDate birthDate;
     private Integer height;
     private BigDecimal weight;
-    private PlayerStatus playerStatus;
-    private PlayerPosition playerPosition;
+    private PlayerStatus status;
+    private PlayerPosition position;
 }
