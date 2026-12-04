@@ -2,11 +2,14 @@ package io.github.leulmulugeta.squadmanager.service;
 
 import io.github.leulmulugeta.squadmanager.dto.CreateMatchRequest;
 import io.github.leulmulugeta.squadmanager.dto.MatchResponse;
+import io.github.leulmulugeta.squadmanager.exception.MatchNotFoundException;
 import io.github.leulmulugeta.squadmanager.model.Match;
 import io.github.leulmulugeta.squadmanager.repository.MatchRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -38,5 +41,22 @@ public class MatchService {
 
         Match savedMatch = matchRepository.save(match);
         return MatchService.toResponse(savedMatch);
+    }
+
+    @Transactional(readOnly = true)
+    public List<MatchResponse> getAllMatches() {
+        List<Match> matches = matchRepository.findAllByOrderByKickoffAtDesc();
+
+        return matches.stream()
+                .map(MatchService::toResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public MatchResponse getMatch(Integer matchId) {
+        Match match = matchRepository.findById(matchId)
+                .orElseThrow(MatchNotFoundException::new);
+
+        return MatchService.toResponse(match);
     }
 }

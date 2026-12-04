@@ -26,6 +26,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -36,6 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class MatchIntegrationTest {
 
     private static final String MATCHES_ENDPOINT = "/matches";
+    private static final String MATCH_ENDPOINT = MATCHES_ENDPOINT + "/{matchId}";
 
     @Autowired
     private MockMvc mockMvc;
@@ -167,6 +169,92 @@ class MatchIntegrationTest {
                 .andExpect(jsonPath("$.errors.kickoffAt").value("La valeur fournie est invalide."));
 
         assertThat(matchRepository.count()).isZero();
+    }
+
+    @Test
+    void getAllMatches_shouldReturnMatchesOrderedByKickoffAtDesc() throws Exception {
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+
+        Match scheduledMatch = matchRepository.save(matchBuilder(now.plusDays(3))
+                .opponentName("AS Lyon")
+                .build());
+        Match playedMatch = matchRepository.save(matchBuilder(now.minusDays(5))
+                .opponentName("FC Paris")
+                .location(MatchLocation.AWAY)
+                .status(MatchStatus.PLAYED)
+                .teamScore(2)
+                .opponentScore(1)
+                .build());
+        Match cancelledMatch = matchRepository.save(matchBuilder(now.plusDays(14))
+                .opponentName("Olympique Sud")
+                .status(MatchStatus.CANCELLED)
+                .build());
+
+        mockMvc.perform(get(MATCHES_ENDPOINT))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].matchId").value(cancelledMatch.getMatchId()))
+                .andExpect(jsonPath("$[0].status").value("CANCELLED"))
+                .andExpect(jsonPath("$[1].matchId").value(scheduledMatch.getMatchId()))
+                .andExpect(jsonPath("$[1].status").value("SCHEDULED"))
+                .andExpect(jsonPath("$[2].matchId").value(playedMatch.getMatchId()))
+                .andExpect(jsonPath("$[2].status").value("PLAYED"))
+                .andExpect(jsonPath("$[2].teamScore").value(2))
+                .andExpect(jsonPath("$[2].opponentScore").value(1));
+    }
+
+    @Test
+    void getAllMatches_shouldReturnEmptyListWhenNoMatchesExist() throws Exception {
+        mockMvc.perform(get(MATCHES_ENDPOINT))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(content().json("[]"));
+    }
+
+    @Test
+    void getMatch_shouldReturnRequestedMatch() throws Exception {
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        matchRepository.save(matchBuilder(now.plusDays(3)).build());
+        Match match = matchRepository.save(matchBuilder(now.minusDays(2))
+                .location(MatchLocation.AWAY)
+                .address("Stade de l'Est")
+                .opponentName("RC Nord")
+                .status(MatchStatus.PLAYED)
+                .teamScore(3)
+                .opponentScore(0)
+                .build());
+
+        mockMvc.perform(get(MATCH_ENDPOINT, match.getMatchId()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.matchId").value(match.getMatchId()))
+                .andExpect(jsonPath("$.kickoffAt").value(formatDateTime(match.getKickoffAt())))
+                .andExpect(jsonPath("$.location").value("AWAY"))
+                .andExpect(jsonPath("$.address").value("Stade de l'Est"))
+                .andExpect(jsonPath("$.opponentName").value("RC Nord"))
+                .andExpect(jsonPath("$.status").value("PLAYED"))
+                .andExpect(jsonPath("$.teamScore").value(3))
+                .andExpect(jsonPath("$.opponentScore").value(0));
+    }
+
+    @Test
+    void getMatch_shouldReturnNotFoundForMissingMatch() throws Exception {
+        int missingMatchId = 1;
+
+        mockMvc.perform(get(MATCH_ENDPOINT, missingMatchId))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+    }
+
+    private Match.MatchBuilder matchBuilder(LocalDateTime kickoffAt) {
+        return Match.builder()
+                .kickoffAt(kickoffAt)
+                .location(MatchLocation.HOME)
+                .address("Stade Municipal, 12 rue du Sport")
+                .opponentName("FC Étoile");
     }
 
     private ObjectNode validRequest() {
