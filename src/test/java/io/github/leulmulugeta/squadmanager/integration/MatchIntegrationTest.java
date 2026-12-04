@@ -3,6 +3,7 @@ package io.github.leulmulugeta.squadmanager.integration;
 import io.github.leulmulugeta.squadmanager.MySqlTestConfiguration;
 import io.github.leulmulugeta.squadmanager.model.Match;
 import io.github.leulmulugeta.squadmanager.model.enums.MatchLocation;
+import io.github.leulmulugeta.squadmanager.model.enums.MatchStatus;
 import io.github.leulmulugeta.squadmanager.repository.MatchRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,6 +67,7 @@ class MatchIntegrationTest {
                 .andExpect(jsonPath("$.location").value("HOME"))
                 .andExpect(jsonPath("$.address").value("Stade Municipal, 12 rue du Sport"))
                 .andExpect(jsonPath("$.opponentName").value("FC Étoile"))
+                .andExpect(jsonPath("$.status").value("SCHEDULED"))
                 .andExpect(jsonPath("$.teamScore").value(nullValue()))
                 .andExpect(jsonPath("$.opponentScore").value(nullValue()))
                 .andReturn();
@@ -82,6 +84,7 @@ class MatchIntegrationTest {
         assertThat(savedMatch.getLocation()).isEqualTo(MatchLocation.HOME);
         assertThat(savedMatch.getAddress()).isEqualTo("Stade Municipal, 12 rue du Sport");
         assertThat(savedMatch.getOpponentName()).isEqualTo("FC Étoile");
+        assertThat(savedMatch.getStatus()).isEqualTo(MatchStatus.SCHEDULED);
         assertThat(savedMatch.getTeamScore()).isNull();
         assertThat(savedMatch.getOpponentScore()).isNull();
     }

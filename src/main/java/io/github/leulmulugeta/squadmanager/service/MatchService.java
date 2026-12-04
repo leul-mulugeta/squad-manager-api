@@ -21,6 +21,7 @@ public class MatchService {
                 .location(match.getLocation())
                 .address(match.getAddress())
                 .opponentName(match.getOpponentName())
+                .status(match.getStatus())
                 .teamScore(match.getTeamScore())
                 .opponentScore(match.getOpponentScore())
                 .build();

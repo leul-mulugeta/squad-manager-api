@@ -1,6 +1,7 @@
 package io.github.leulmulugeta.squadmanager.model;
 
 import io.github.leulmulugeta.squadmanager.model.enums.MatchLocation;
+import io.github.leulmulugeta.squadmanager.model.enums.MatchStatus;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -32,6 +33,11 @@ public class Match {
 
     @Column(nullable = false, length = 50)
     private String opponentName;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private MatchStatus status = MatchStatus.SCHEDULED;
 
     private Integer teamScore;
     private Integer opponentScore;
