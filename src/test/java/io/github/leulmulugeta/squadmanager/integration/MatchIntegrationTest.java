@@ -1,0 +1,180 @@
+package io.github.leulmulugeta.squadmanager.integration;
+
+import io.github.leulmulugeta.squadmanager.MySqlTestConfiguration;
+import io.github.leulmulugeta.squadmanager.model.Match;
+import io.github.leulmulugeta.squadmanager.model.enums.MatchLocation;
+import io.github.leulmulugeta.squadmanager.repository.MatchRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Import(MySqlTestConfiguration.class)
+class MatchIntegrationTest {
+
+    private static final String MATCHES_ENDPOINT = "/matches";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private MatchRepository matchRepository;
+
+    @Autowired
+    private JsonMapper jsonMapper;
+
+    @BeforeEach
+    void clearMatches() {
+        matchRepository.deleteAll();
+    }
+
+    @Test
+    void createMatch_shouldReturnCreatedMatchAndPersistIt() throws Exception {
+        ObjectNode request = validRequest();
+        request.put("address", " Stade Municipal, 12 rue du Sport ");
+        request.put("opponentName", " FC Étoile ");
+
+        MvcResult result = mockMvc.perform(post(MATCHES_ENDPOINT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request.toString()))
+                .andExpect(status().isCreated())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.matchId").isNumber())
+                .andExpect(jsonPath("$.kickoffAt").value(request.get("kickoffAt").asString()))
+                .andExpect(jsonPath("$.location").value("HOME"))
+                .andExpect(jsonPath("$.address").value("Stade Municipal, 12 rue du Sport"))
+                .andExpect(jsonPath("$.opponentName").value("FC Étoile"))
+                .andExpect(jsonPath("$.teamScore").value(nullValue()))
+                .andExpect(jsonPath("$.opponentScore").value(nullValue()))
+                .andReturn();
+
+        List<Match> matches = matchRepository.findAll();
+        assertThat(matches).hasSize(1);
+        Match savedMatch = matches.getFirst();
+        int returnedId = jsonMapper.readTree(result.getResponse().getContentAsString())
+                .get("matchId").asInt();
+        assertThat(savedMatch.getMatchId()).isEqualTo(returnedId);
+        assertThat(result.getResponse().getHeader(HttpHeaders.LOCATION))
+                .isEqualTo("http://localhost" + MATCHES_ENDPOINT + "/" + savedMatch.getMatchId());
+        assertThat(savedMatch.getKickoffAt()).isEqualTo(LocalDateTime.parse(request.get("kickoffAt").asString()));
+        assertThat(savedMatch.getLocation()).isEqualTo(MatchLocation.HOME);
+        assertThat(savedMatch.getAddress()).isEqualTo("Stade Municipal, 12 rue du Sport");
+        assertThat(savedMatch.getOpponentName()).isEqualTo("FC Étoile");
+        assertThat(savedMatch.getTeamScore()).isNull();
+        assertThat(savedMatch.getOpponentScore()).isNull();
+    }
+
+    @Test
+    void createMatch_shouldReturnOneMessagePerInvalidFieldWithoutSaving() throws Exception {
+        ObjectNode request = validRequest();
+        request.put("kickoffAt", formatDateTime(LocalDateTime.now().minusDays(1)));
+        request.put("location", "NEUTRAL");
+        request.put("address", "   ");
+        request.put("opponentName", " A ");
+
+        mockMvc.perform(post(MATCHES_ENDPOINT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").isString())
+                .andExpect(jsonPath("$.detail").isNotEmpty())
+                .andExpect(jsonPath("$.errors.length()").value(4))
+                .andExpect(jsonPath("$.errors.kickoffAt").value("Un match ne peut pas être planifié dans le passé."))
+                .andExpect(jsonPath("$.errors.location").value("Le lieu est absent ou invalide."))
+                .andExpect(jsonPath("$.errors.address").value("L'adresse est obligatoire."))
+                .andExpect(jsonPath("$.errors.opponentName").value("Le nom de l'équipe adverse doit être entre 2 et 50 caractères."));
+
+        assertThat(matchRepository.count()).isZero();
+    }
+
+    @Test
+    void createMatch_shouldRejectMissingRequiredFieldsWithoutSaving() throws Exception {
+        mockMvc.perform(post(MATCHES_ENDPOINT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").isString())
+                .andExpect(jsonPath("$.detail").isNotEmpty())
+                .andExpect(jsonPath("$.errors.length()").value(4))
+                .andExpect(jsonPath("$.errors.kickoffAt").value("La date et l'heure du match sont obligatoires."))
+                .andExpect(jsonPath("$.errors.location").value("Le lieu est absent ou invalide."))
+                .andExpect(jsonPath("$.errors.address").value("L'adresse est obligatoire."))
+                .andExpect(jsonPath("$.errors.opponentName").value("Le nom de l'équipe adverse est obligatoire."));
+
+        assertThat(matchRepository.count()).isZero();
+    }
+
+    @Test
+    void createMatch_shouldRejectNumericLocationWithoutSaving() throws Exception {
+        ObjectNode request = validRequest();
+        request.put("location", 0);
+
+        mockMvc.perform(post(MATCHES_ENDPOINT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_BODY"))
+                .andExpect(jsonPath("$.detail").isString())
+                .andExpect(jsonPath("$.detail").isNotEmpty())
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors.location").value("La valeur fournie est invalide."));
+
+        assertThat(matchRepository.count()).isZero();
+    }
+
+    @Test
+    void createMatch_shouldRejectInvalidKickoffAtFormatWithoutSaving() throws Exception {
+        ObjectNode request = validRequest();
+        request.put("kickoffAt", "not-a-date");
+
+        mockMvc.perform(post(MATCHES_ENDPOINT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_BODY"))
+                .andExpect(jsonPath("$.detail").isString())
+                .andExpect(jsonPath("$.detail").isNotEmpty())
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors.kickoffAt").value("La valeur fournie est invalide."));
+
+        assertThat(matchRepository.count()).isZero();
+    }
+
+    private ObjectNode validRequest() {
+        return jsonMapper.createObjectNode()
+                .put("kickoffAt", formatDateTime(LocalDateTime.now().plusDays(7)))
+                .put("location", "HOME")
+                .put("address", "Stade Municipal, 12 rue du Sport")
+                .put("opponentName", "FC Étoile");
+    }
+
+    private String formatDateTime(LocalDateTime dateTime) {
+        return DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(dateTime.truncatedTo(ChronoUnit.SECONDS));
+    }
+}
