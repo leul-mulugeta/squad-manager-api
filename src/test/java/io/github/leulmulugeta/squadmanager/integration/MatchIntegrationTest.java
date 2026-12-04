@@ -7,6 +7,8 @@ import io.github.leulmulugeta.squadmanager.model.enums.MatchStatus;
 import io.github.leulmulugeta.squadmanager.repository.MatchRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -26,8 +28,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -247,6 +248,147 @@ class MatchIntegrationTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"))
                 .andExpect(jsonPath("$.detail").isNotEmpty());
+    }
+
+    @Test
+    void updateMatch_shouldOnlyChangeProvidedFieldsAndStripStrings() throws Exception {
+        Match match = saveScheduledMatch();
+        ObjectNode request = jsonMapper.createObjectNode()
+                .put("location", "AWAY")
+                .put("opponentName", " RC Nord ");
+
+        mockMvc.perform(patch(MATCH_ENDPOINT, match.getMatchId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.matchId").value(match.getMatchId()))
+                .andExpect(jsonPath("$.kickoffAt").value(formatDateTime(match.getKickoffAt())))
+                .andExpect(jsonPath("$.location").value("AWAY"))
+                .andExpect(jsonPath("$.address").value(match.getAddress()))
+                .andExpect(jsonPath("$.opponentName").value("RC Nord"))
+                .andExpect(jsonPath("$.status").value("SCHEDULED"));
+
+        Match updatedMatch = matchRepository.findById(match.getMatchId()).orElseThrow();
+        assertThat(updatedMatch.getLocation()).isEqualTo(MatchLocation.AWAY);
+        assertThat(updatedMatch.getOpponentName()).isEqualTo("RC Nord");
+        assertThat(updatedMatch)
+                .usingRecursiveComparison()
+                .ignoringFields("location", "opponentName")
+                .isEqualTo(match);
+    }
+
+    @Test
+    void updateMatch_shouldRejectEmptyRequest() throws Exception {
+        Match match = saveScheduledMatch();
+
+        mockMvc.perform(patch(MATCH_ENDPOINT, match.getMatchId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+
+        Match storedMatch = matchRepository.findById(match.getMatchId()).orElseThrow();
+        assertThat(storedMatch).usingRecursiveComparison().isEqualTo(match);
+    }
+
+    @Test
+    void updateMatch_shouldRejectExplicitNullField() throws Exception {
+        Match match = saveScheduledMatch();
+
+        mockMvc.perform(patch(MATCH_ENDPOINT, match.getMatchId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"address\": null}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_BODY"))
+                .andExpect(jsonPath("$.detail").isNotEmpty())
+                .andExpect(jsonPath("$.errors.address").value("La valeur fournie est invalide."));
+
+        Match storedMatch = matchRepository.findById(match.getMatchId()).orElseThrow();
+        assertThat(storedMatch).usingRecursiveComparison().isEqualTo(match);
+    }
+
+    @Test
+    void updateMatch_shouldRejectUnknownLocation() throws Exception {
+        Match match = saveScheduledMatch();
+        ObjectNode request = jsonMapper.createObjectNode()
+                .put("location", "NEUTRAL")
+                .put("opponentName", "RC Nord");
+
+        mockMvc.perform(patch(MATCH_ENDPOINT, match.getMatchId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_BODY"))
+                .andExpect(jsonPath("$.detail").isNotEmpty())
+                .andExpect(jsonPath("$.errors.location").value("La valeur fournie est invalide."));
+
+        Match storedMatch = matchRepository.findById(match.getMatchId()).orElseThrow();
+        assertThat(storedMatch).usingRecursiveComparison().isEqualTo(match);
+    }
+
+    @Test
+    void updateMatch_shouldRejectInvalidFieldValues() throws Exception {
+        Match match = saveScheduledMatch();
+        ObjectNode request = jsonMapper.createObjectNode()
+                .put("kickoffAt", formatDateTime(LocalDateTime.now().minusDays(1)))
+                .put("address", " A ");
+
+        mockMvc.perform(patch(MATCH_ENDPOINT, match.getMatchId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").isNotEmpty())
+                .andExpect(jsonPath("$.errors.length()").value(2))
+                .andExpect(jsonPath("$.errors.kickoffAt").value("Un match ne peut pas être planifié dans le passé."))
+                .andExpect(jsonPath("$.errors.address").value("L'adresse doit être entre 2 et 100 caractères."));
+
+        Match storedMatch = matchRepository.findById(match.getMatchId()).orElseThrow();
+        assertThat(storedMatch).usingRecursiveComparison().isEqualTo(match);
+    }
+
+    @Test
+    void updateMatch_shouldReturnNotFoundForMissingMatch() throws Exception {
+        int missingMatchId = 1;
+
+        mockMvc.perform(patch(MATCH_ENDPOINT, missingMatchId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"opponentName\": \"RC Nord\"}"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+
+        assertThat(matchRepository.count()).isZero();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = MatchStatus.class, names = {"PLAYED", "CANCELLED"})
+    void updateMatch_shouldRejectNonScheduledMatch(MatchStatus status) throws Exception {
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        Match match = matchRepository.save(matchBuilder(now.plusDays(7))
+                .status(status)
+                .build());
+
+        mockMvc.perform(patch(MATCH_ENDPOINT, match.getMatchId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"opponentName\": \"RC Nord\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MATCH_STATUS_CONFLICT"))
+                .andExpect(jsonPath("$.detail").value("Seul un match planifié peut être modifié."));
+
+        Match storedMatch = matchRepository.findById(match.getMatchId()).orElseThrow();
+        assertThat(storedMatch).usingRecursiveComparison().isEqualTo(match);
+    }
+
+    private Match saveScheduledMatch() {
+        return matchRepository.save(matchBuilder(LocalDateTime.now().plusDays(7).truncatedTo(ChronoUnit.SECONDS)).build());
     }
 
     private Match.MatchBuilder matchBuilder(LocalDateTime kickoffAt) {

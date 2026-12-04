@@ -2,6 +2,7 @@ package io.github.leulmulugeta.squadmanager.controller;
 
 import io.github.leulmulugeta.squadmanager.dto.CreateMatchRequest;
 import io.github.leulmulugeta.squadmanager.dto.MatchResponse;
+import io.github.leulmulugeta.squadmanager.dto.UpdateMatchRequest;
 import io.github.leulmulugeta.squadmanager.service.MatchService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +39,13 @@ public class MatchController {
     @GetMapping("/{matchId}")
     public ResponseEntity<MatchResponse> getMatch(@PathVariable Integer matchId) {
         MatchResponse response = matchService.getMatch(matchId);
+        return ResponseEntity.ok(response);
+    }
+
+    @PatchMapping("/{matchId}")
+    public ResponseEntity<MatchResponse> updateMatch(@PathVariable Integer matchId,
+                                                     @Valid @RequestBody UpdateMatchRequest request) {
+        MatchResponse response = matchService.updateMatch(matchId, request);
         return ResponseEntity.ok(response);
     }
 }

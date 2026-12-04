@@ -14,4 +14,11 @@ public class MatchExceptionHandler {
         problem.setProperty("code", "MATCH_NOT_FOUND");
         return problem;
     }
+
+    @ExceptionHandler(MatchStatusConflictException.class)
+    public ProblemDetail handleMatchStatusConflict(MatchStatusConflictException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setProperty("code", "MATCH_STATUS_CONFLICT");
+        return problem;
+    }
 }

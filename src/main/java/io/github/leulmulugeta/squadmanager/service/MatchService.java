@@ -2,8 +2,12 @@ package io.github.leulmulugeta.squadmanager.service;
 
 import io.github.leulmulugeta.squadmanager.dto.CreateMatchRequest;
 import io.github.leulmulugeta.squadmanager.dto.MatchResponse;
+import io.github.leulmulugeta.squadmanager.dto.UpdateMatchRequest;
+import io.github.leulmulugeta.squadmanager.exception.EmptyUpdateException;
 import io.github.leulmulugeta.squadmanager.exception.MatchNotFoundException;
+import io.github.leulmulugeta.squadmanager.exception.MatchStatusConflictException;
 import io.github.leulmulugeta.squadmanager.model.Match;
+import io.github.leulmulugeta.squadmanager.model.enums.MatchStatus;
 import io.github.leulmulugeta.squadmanager.repository.MatchRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -58,5 +62,38 @@ public class MatchService {
                 .orElseThrow(MatchNotFoundException::new);
 
         return MatchService.toResponse(match);
+    }
+
+    @Transactional
+    public MatchResponse updateMatch(Integer matchId, UpdateMatchRequest request) {
+        if (!request.hasChanges()) {
+            throw new EmptyUpdateException();
+        }
+
+        Match match = matchRepository.findById(matchId)
+                .orElseThrow(MatchNotFoundException::new);
+
+        if (match.getStatus() != MatchStatus.SCHEDULED) {
+            throw new MatchStatusConflictException("Seul un match planifié peut être modifié.");
+        }
+
+        if (request.getKickoffAt() != null) {
+            match.setKickoffAt(request.getKickoffAt());
+        }
+
+        if (request.getLocation() != null) {
+            match.setLocation(request.getLocation());
+        }
+
+        if (request.getAddress() != null) {
+            match.setAddress(request.getAddress());
+        }
+
+        if (request.getOpponentName() != null) {
+            match.setOpponentName(request.getOpponentName());
+        }
+
+        Match savedMatch = matchRepository.save(match);
+        return MatchService.toResponse(savedMatch);
     }
 }
