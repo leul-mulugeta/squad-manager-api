@@ -39,6 +39,7 @@ class MatchIntegrationTest {
 
     private static final String MATCHES_ENDPOINT = "/matches";
     private static final String MATCH_ENDPOINT = MATCHES_ENDPOINT + "/{matchId}";
+    private static final String CANCEL_MATCH_ENDPOINT = MATCH_ENDPOINT + "/cancel";
 
     @Autowired
     private MockMvc mockMvc;
@@ -434,6 +435,59 @@ class MatchIntegrationTest {
         int missingMatchId = 1;
 
         mockMvc.perform(delete(MATCH_ENDPOINT, missingMatchId))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+    }
+
+    @Test
+    void cancelMatch_shouldCancelScheduledMatch() throws Exception {
+        Match match = saveScheduledMatch();
+
+        mockMvc.perform(post(CANCEL_MATCH_ENDPOINT, match.getMatchId()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.matchId").value(match.getMatchId()))
+                .andExpect(jsonPath("$.kickoffAt").value(formatDateTime(match.getKickoffAt())))
+                .andExpect(jsonPath("$.location").value(match.getLocation().name()))
+                .andExpect(jsonPath("$.address").value(match.getAddress()))
+                .andExpect(jsonPath("$.opponentName").value(match.getOpponentName()))
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.teamScore").value(nullValue()))
+                .andExpect(jsonPath("$.opponentScore").value(nullValue()));
+
+        Match cancelledMatch = matchRepository.findById(match.getMatchId()).orElseThrow();
+        assertThat(cancelledMatch.getStatus()).isEqualTo(MatchStatus.CANCELLED);
+        assertThat(cancelledMatch)
+                .usingRecursiveComparison()
+                .ignoringFields("status")
+                .isEqualTo(match);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = MatchStatus.class, names = {"PLAYED", "CANCELLED"})
+    void cancelMatch_shouldRejectNonScheduledMatch(MatchStatus status) throws Exception {
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        Match match = matchRepository.save(matchBuilder(now.plusDays(7))
+                .status(status)
+                .build());
+
+        mockMvc.perform(post(CANCEL_MATCH_ENDPOINT, match.getMatchId()))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MATCH_STATUS_CONFLICT"))
+                .andExpect(jsonPath("$.detail").value("Seul un match planifié peut être annulé."));
+
+        Match storedMatch = matchRepository.findById(match.getMatchId()).orElseThrow();
+        assertThat(storedMatch).usingRecursiveComparison().isEqualTo(match);
+    }
+
+    @Test
+    void cancelMatch_shouldReturnNotFoundForMissingMatch() throws Exception {
+        int missingMatchId = 1;
+
+        mockMvc.perform(post(CANCEL_MATCH_ENDPOINT, missingMatchId))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"))

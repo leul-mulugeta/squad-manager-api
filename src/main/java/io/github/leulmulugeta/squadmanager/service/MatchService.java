@@ -108,4 +108,18 @@ public class MatchService {
 
         matchRepository.delete(match);
     }
+
+    @Transactional
+    public MatchResponse cancelMatch(Integer matchId) {
+        Match match = matchRepository.findById(matchId)
+                .orElseThrow(MatchNotFoundException::new);
+
+        if (match.getStatus() != MatchStatus.SCHEDULED) {
+            throw new MatchStatusConflictException("Seul un match planifié peut être annulé.");
+        }
+
+        match.setStatus(MatchStatus.CANCELLED);
+        Match savedMatch = matchRepository.save(match);
+        return MatchService.toResponse(savedMatch);
+    }
 }

@@ -54,4 +54,10 @@ public class MatchController {
         matchService.deleteMatch(matchId);
         return ResponseEntity.noContent().build();
     }
+
+    @PostMapping("/{matchId}/cancel")
+    public ResponseEntity<MatchResponse> cancelMatch(@PathVariable Integer matchId) {
+        MatchResponse response = matchService.cancelMatch(matchId);
+        return ResponseEntity.ok(response);
+    }
 }
