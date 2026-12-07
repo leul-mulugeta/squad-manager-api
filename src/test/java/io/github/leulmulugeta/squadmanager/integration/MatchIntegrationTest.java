@@ -387,6 +387,59 @@ class MatchIntegrationTest {
         assertThat(storedMatch).usingRecursiveComparison().isEqualTo(match);
     }
 
+    @ParameterizedTest
+    @EnumSource(value = MatchStatus.class, names = {"SCHEDULED", "CANCELLED"})
+    void deleteMatch_shouldDeleteNonPlayedMatch(MatchStatus status) throws Exception {
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        Match match = matchRepository.save(matchBuilder(now.plusDays(7))
+                .status(status)
+                .build());
+        Match otherMatch = saveScheduledMatch();
+
+        mockMvc.perform(delete(MATCH_ENDPOINT, match.getMatchId()))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        assertThat(matchRepository.findById(match.getMatchId())).isEmpty();
+        assertThat(matchRepository.findById(otherMatch.getMatchId())).isPresent();
+
+        mockMvc.perform(delete(MATCH_ENDPOINT, match.getMatchId()))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+    }
+
+    @Test
+    void deleteMatch_shouldRejectPlayedMatch() throws Exception {
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        Match playedMatch = matchRepository.save(matchBuilder(now.minusDays(2))
+                .status(MatchStatus.PLAYED)
+                .teamScore(2)
+                .opponentScore(1)
+                .build());
+
+        mockMvc.perform(delete(MATCH_ENDPOINT, playedMatch.getMatchId()))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MATCH_STATUS_CONFLICT"))
+                .andExpect(jsonPath("$.detail").value("Impossible de supprimer un match déjà joué."));
+
+        Match storedMatch = matchRepository.findById(playedMatch.getMatchId()).orElseThrow();
+        assertThat(storedMatch).usingRecursiveComparison().isEqualTo(playedMatch);
+    }
+
+    @Test
+    void deleteMatch_shouldReturnNotFoundForMissingMatch() throws Exception {
+        int missingMatchId = 1;
+
+        mockMvc.perform(delete(MATCH_ENDPOINT, missingMatchId))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+    }
+
     private Match saveScheduledMatch() {
         return matchRepository.save(matchBuilder(LocalDateTime.now().plusDays(7).truncatedTo(ChronoUnit.SECONDS)).build());
     }

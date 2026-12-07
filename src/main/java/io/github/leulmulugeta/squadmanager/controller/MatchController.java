@@ -48,4 +48,10 @@ public class MatchController {
         MatchResponse response = matchService.updateMatch(matchId, request);
         return ResponseEntity.ok(response);
     }
+
+    @DeleteMapping("/{matchId}")
+    public ResponseEntity<Void> deleteMatch(@PathVariable Integer matchId) {
+        matchService.deleteMatch(matchId);
+        return ResponseEntity.noContent().build();
+    }
 }

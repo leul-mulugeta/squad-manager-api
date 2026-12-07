@@ -96,4 +96,16 @@ public class MatchService {
         Match savedMatch = matchRepository.save(match);
         return MatchService.toResponse(savedMatch);
     }
+
+    @Transactional
+    public void deleteMatch(Integer matchId) {
+        Match match = matchRepository.findById(matchId)
+                .orElseThrow(MatchNotFoundException::new);
+
+        if (match.getStatus() == MatchStatus.PLAYED) {
+            throw new MatchStatusConflictException("Impossible de supprimer un match déjà joué.");
+        }
+
+        matchRepository.delete(match);
+    }
 }
