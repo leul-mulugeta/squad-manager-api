@@ -40,6 +40,7 @@ class MatchIntegrationTest {
     private static final String MATCHES_ENDPOINT = "/matches";
     private static final String MATCH_ENDPOINT = MATCHES_ENDPOINT + "/{matchId}";
     private static final String CANCEL_MATCH_ENDPOINT = MATCH_ENDPOINT + "/cancel";
+    private static final String MATCH_RESULT_ENDPOINT = MATCH_ENDPOINT + "/result";
 
     @Autowired
     private MockMvc mockMvc;
@@ -488,6 +489,123 @@ class MatchIntegrationTest {
         int missingMatchId = 1;
 
         mockMvc.perform(post(CANCEL_MATCH_ENDPOINT, missingMatchId))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+    }
+
+    @Test
+    void updateMatchResult_shouldRecordScoresAndMarkMatchAsPlayed() throws Exception {
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        Match match = matchRepository.save(matchBuilder(now.minusHours(2)).build());
+
+        mockMvc.perform(patch(MATCH_RESULT_ENDPOINT, match.getMatchId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"teamScore\": 2, \"opponentScore\": 0}"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.matchId").value(match.getMatchId()))
+                .andExpect(jsonPath("$.status").value("PLAYED"))
+                .andExpect(jsonPath("$.teamScore").value(2))
+                .andExpect(jsonPath("$.opponentScore").value(0));
+
+        Match updatedMatch = matchRepository.findById(match.getMatchId()).orElseThrow();
+        assertThat(updatedMatch.getStatus()).isEqualTo(MatchStatus.PLAYED);
+        assertThat(updatedMatch.getTeamScore()).isEqualTo(2);
+        assertThat(updatedMatch.getOpponentScore()).isEqualTo(0);
+        assertThat(updatedMatch)
+                .usingRecursiveComparison()
+                .ignoringFields("status", "teamScore", "opponentScore")
+                .isEqualTo(match);
+    }
+
+    @Test
+    void updateMatchResult_shouldUpdateScoresOfAlreadyPlayedMatch() throws Exception {
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        Match match = matchRepository.save(matchBuilder(now.minusDays(2))
+                .status(MatchStatus.PLAYED)
+                .teamScore(2)
+                .opponentScore(0)
+                .build());
+
+        mockMvc.perform(patch(MATCH_RESULT_ENDPOINT, match.getMatchId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"teamScore\": 3, \"opponentScore\": 1}"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.matchId").value(match.getMatchId()))
+                .andExpect(jsonPath("$.status").value("PLAYED"))
+                .andExpect(jsonPath("$.teamScore").value(3))
+                .andExpect(jsonPath("$.opponentScore").value(1));
+
+        Match updatedMatch = matchRepository.findById(match.getMatchId()).orElseThrow();
+        assertThat(updatedMatch.getStatus()).isEqualTo(MatchStatus.PLAYED);
+        assertThat(updatedMatch.getTeamScore()).isEqualTo(3);
+        assertThat(updatedMatch.getOpponentScore()).isEqualTo(1);
+    }
+
+    @Test
+    void updateMatchResult_shouldRejectCancelledMatch() throws Exception {
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        Match match = matchRepository.save(matchBuilder(now.minusHours(2))
+                .status(MatchStatus.CANCELLED)
+                .build());
+
+        mockMvc.perform(patch(MATCH_RESULT_ENDPOINT, match.getMatchId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"teamScore\": 1, \"opponentScore\": 0}"))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MATCH_STATUS_CONFLICT"))
+                .andExpect(jsonPath("$.detail").value("Impossible d'enregistrer le résultat d'un match annulé."));
+
+        Match storedMatch = matchRepository.findById(match.getMatchId()).orElseThrow();
+        assertThat(storedMatch).usingRecursiveComparison().isEqualTo(match);
+    }
+
+    @Test
+    void updateMatchResult_shouldRejectFutureMatch() throws Exception {
+        Match match = saveScheduledMatch();
+
+        mockMvc.perform(patch(MATCH_RESULT_ENDPOINT, match.getMatchId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"teamScore\": 1, \"opponentScore\": 0}"))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MATCH_NOT_STARTED"))
+                .andExpect(jsonPath("$.detail").value("Impossible d'enregistrer le résultat d'un match à venir."));
+
+        Match storedMatch = matchRepository.findById(match.getMatchId()).orElseThrow();
+        assertThat(storedMatch).usingRecursiveComparison().isEqualTo(match);
+    }
+
+    @Test
+    void updateMatchResult_shouldRejectInvalidScores() throws Exception {
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        Match match = matchRepository.save(matchBuilder(now.minusHours(2)).build());
+
+        mockMvc.perform(patch(MATCH_RESULT_ENDPOINT, match.getMatchId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"teamScore\": null, \"opponentScore\": -1}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").isNotEmpty())
+                .andExpect(jsonPath("$.errors.length()").value(2))
+                .andExpect(jsonPath("$.errors.teamScore").value("Le score de l'équipe est obligatoire."))
+                .andExpect(jsonPath("$.errors.opponentScore").value("Le score de l'équipe adverse doit être supérieur ou égal à 0."));
+
+        Match storedMatch = matchRepository.findById(match.getMatchId()).orElseThrow();
+        assertThat(storedMatch).usingRecursiveComparison().isEqualTo(match);
+    }
+
+    @Test
+    void updateMatchResult_shouldReturnNotFoundForMissingMatch() throws Exception {
+        int missingMatchId = 1;
+
+        mockMvc.perform(patch(MATCH_RESULT_ENDPOINT, missingMatchId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"teamScore\": 2, \"opponentScore\": 1}"))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"))

@@ -3,8 +3,10 @@ package io.github.leulmulugeta.squadmanager.service;
 import io.github.leulmulugeta.squadmanager.dto.CreateMatchRequest;
 import io.github.leulmulugeta.squadmanager.dto.MatchResponse;
 import io.github.leulmulugeta.squadmanager.dto.UpdateMatchRequest;
+import io.github.leulmulugeta.squadmanager.dto.UpdateMatchResultRequest;
 import io.github.leulmulugeta.squadmanager.exception.EmptyUpdateException;
 import io.github.leulmulugeta.squadmanager.exception.MatchNotFoundException;
+import io.github.leulmulugeta.squadmanager.exception.MatchNotStartedException;
 import io.github.leulmulugeta.squadmanager.exception.MatchStatusConflictException;
 import io.github.leulmulugeta.squadmanager.model.Match;
 import io.github.leulmulugeta.squadmanager.model.enums.MatchStatus;
@@ -13,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -119,6 +122,27 @@ public class MatchService {
         }
 
         match.setStatus(MatchStatus.CANCELLED);
+        Match savedMatch = matchRepository.save(match);
+        return MatchService.toResponse(savedMatch);
+    }
+
+    @Transactional
+    public MatchResponse updateMatchResult(Integer matchId, UpdateMatchResultRequest request) {
+        Match match = matchRepository.findById(matchId)
+                .orElseThrow(MatchNotFoundException::new);
+
+        if (match.getStatus() == MatchStatus.CANCELLED) {
+            throw new MatchStatusConflictException("Impossible d'enregistrer le résultat d'un match annulé.");
+        }
+
+        if (match.getKickoffAt().isAfter(LocalDateTime.now())) {
+            throw new MatchNotStartedException();
+        }
+
+        match.setTeamScore(request.getTeamScore());
+        match.setOpponentScore(request.getOpponentScore());
+        match.setStatus(MatchStatus.PLAYED);
+
         Match savedMatch = matchRepository.save(match);
         return MatchService.toResponse(savedMatch);
     }

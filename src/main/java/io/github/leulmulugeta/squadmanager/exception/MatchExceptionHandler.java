@@ -21,4 +21,11 @@ public class MatchExceptionHandler {
         problem.setProperty("code", "MATCH_STATUS_CONFLICT");
         return problem;
     }
+
+    @ExceptionHandler(MatchNotStartedException.class)
+    public ProblemDetail handleMatchNotStarted(MatchNotStartedException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setProperty("code", "MATCH_NOT_STARTED");
+        return problem;
+    }
 }
