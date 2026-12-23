@@ -1,17 +1,16 @@
 # Squad Manager API
 
-A REST API built with Spring Boot 4 to manage football teams, players, matches, and match sheets.
+A REST API built with Spring Boot 4 to manage a football team, its players, matches, match sheets, and statistics.
 
-This project is the backend rewrite of [gestion-equipe-foot](https://github.com/leul-mulugeta/gestion-equipe-foot),
-transitioning from a PHP prototype to an API supporting multiple teams with isolated data.
+This project is a Spring Boot backend rewrite of [gestion-equipe-foot](https://github.com/leul-mulugeta/gestion-equipe-foot),
+consolidating its PHP microservices backend (`auth` and `serveur` APIs) into a single REST API with role-based access control.
 
 ## Features
 
-- **Authentication & Roles**: JWT-based authentication with role-based access control.
-- **Data Isolation**: Coaches manage strictly their own team and matches; moderators have global access.
-- **Squad & Player Management**: Track players, positions, and active statuses.
-- **Match Sheets**: Roster selection and lineup validation rules (starters, substitutes, minimum player requirements).
-- **Public Endpoints**: Open access for match schedules and results.
+- **Authentication & Roles**: JWT-based authentication with role-based access control (coach and player).
+- **Squad & Player Management**: Track players, positions, active statuses, and follow-up comments.
+- **Matches & Match Sheets**: Schedule matches, record results, manage lineups (starters, substitutes, and validation rules), and rate player performances.
+- **Statistics**: Team and individual performance statistics computed from match history.
 
 ## Tech Stack
 
