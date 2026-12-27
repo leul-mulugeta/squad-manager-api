@@ -1,13 +1,18 @@
 package io.github.leulmulugeta.squadmanager.exception;
 
+import org.springframework.context.MessageSourceResolvable;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.validation.method.ParameterErrors;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.exc.MismatchedInputException;
 
 import java.util.HashMap;
@@ -18,6 +23,44 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    private static void collectFieldErrors(List<FieldError> fieldErrors,
+                                           String prefix,
+                                           Map<String, String> messagesByField) {
+        for (FieldError error : fieldErrors) {
+            String code = error.getCode();
+
+            boolean priorityError = "NotNull".equals(code)
+                    || "NotBlank".equals(code)
+                    || "NotEmpty".equals(code)
+                    || "Past".equals(code);
+
+            if (priorityError) {
+                String key = prefix != null ? prefix + "." + error.getField() : error.getField();
+                messagesByField.putIfAbsent(key, error.getDefaultMessage());
+            }
+        }
+
+        for (FieldError error : fieldErrors) {
+            String key = prefix != null ? prefix + "." + error.getField() : error.getField();
+            messagesByField.putIfAbsent(key, error.getDefaultMessage());
+        }
+    }
+
+    private static String extractFieldPath(List<JacksonException.Reference> path) {
+        StringBuilder sb = new StringBuilder();
+        for (JacksonException.Reference reference : path) {
+            if (reference.getPropertyName() != null) {
+                if (!sb.isEmpty()) {
+                    sb.append('.');
+                }
+                sb.append(reference.getPropertyName());
+            } else if (reference.getIndex() >= 0) {
+                sb.append('[').append(reference.getIndex()).append(']');
+            }
+        }
+        return sb.isEmpty() ? null : sb.toString();
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ProblemDetail handleInvalidRequestBody(HttpMessageNotReadableException ex) {
         ProblemDetail problem = ProblemDetail
@@ -25,7 +68,7 @@ public class GlobalExceptionHandler {
         problem.setProperty("code", "INVALID_REQUEST_BODY");
 
         if (ex.getCause() instanceof MismatchedInputException cause && !cause.getPath().isEmpty()) {
-            String field = cause.getPath().getFirst().getPropertyName();
+            String field = extractFieldPath(cause.getPath());
             if (field != null) {
                 problem.setDetail("Un champ contient une valeur invalide.");
                 problem.setProperty("errors", Map.of(field, "La valeur fournie est invalide."));
@@ -37,24 +80,36 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ProblemDetail handleValidation(MethodArgumentNotValidException ex) {
-        List<FieldError> fieldErrors = ex.getFieldErrors();
+        Map<String, String> messagesByField = new HashMap<>();
+        collectFieldErrors(ex.getFieldErrors(), null, messagesByField);
+
+        ProblemDetail response = ex.getBody();
+        response.setProperty("errors", messagesByField);
+        return response;
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ProblemDetail handleMethodValidation(HandlerMethodValidationException ex) {
         Map<String, String> messagesByField = new HashMap<>();
 
-        for (FieldError error : fieldErrors) {
-            String code = error.getCode();
+        for (ParameterValidationResult result : ex.getParameterValidationResults()) {
+            String indexPrefix = result.getContainerIndex() != null
+                    ? "[" + result.getContainerIndex() + "]"
+                    : null;
 
-            boolean priorityError = "NotNull".equals(code)
-                    || "NotBlank".equals(code)
-                    || "NotEmpty".equals(code)
-                    || "Past".equals(code);
-
-            if (priorityError) {
-                messagesByField.putIfAbsent(error.getField(), error.getDefaultMessage());
+            if (result instanceof ParameterErrors parameterErrors) {
+                collectFieldErrors(parameterErrors.getFieldErrors(), indexPrefix, messagesByField);
+            } else {
+                String key = indexPrefix != null
+                        ? indexPrefix
+                        : result.getMethodParameter().getParameterName();
+                if (key == null) {
+                    key = "body";
+                }
+                for (MessageSourceResolvable error : result.getResolvableErrors()) {
+                    messagesByField.putIfAbsent(key, error.getDefaultMessage());
+                }
             }
-        }
-
-        for (FieldError error : fieldErrors) {
-            messagesByField.putIfAbsent(error.getField(), error.getDefaultMessage());
         }
 
         ProblemDetail response = ex.getBody();
