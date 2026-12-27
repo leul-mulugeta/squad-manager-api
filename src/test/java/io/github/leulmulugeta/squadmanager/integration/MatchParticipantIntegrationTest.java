@@ -7,6 +7,7 @@ import io.github.leulmulugeta.squadmanager.model.Player;
 import io.github.leulmulugeta.squadmanager.model.enums.*;
 import io.github.leulmulugeta.squadmanager.repository.MatchParticipantRepository;
 import io.github.leulmulugeta.squadmanager.repository.MatchRepository;
+import io.github.leulmulugeta.squadmanager.repository.PlayerCommentRepository;
 import io.github.leulmulugeta.squadmanager.repository.PlayerRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,6 +51,9 @@ class MatchParticipantIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
+    private PlayerCommentRepository playerCommentRepository;
+
+    @Autowired
     private MatchParticipantRepository matchParticipantRepository;
 
     @Autowired
@@ -65,6 +69,7 @@ class MatchParticipantIntegrationTest {
 
     @BeforeEach
     void clearDatabase() {
+        playerCommentRepository.deleteAll();
         matchParticipantRepository.deleteAll();
         matchRepository.deleteAll();
         playerRepository.deleteAll();
