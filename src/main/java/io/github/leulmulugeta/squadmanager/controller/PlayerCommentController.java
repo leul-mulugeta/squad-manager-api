@@ -43,4 +43,11 @@ public class PlayerCommentController {
         PlayerCommentResponse response = playerCommentService.updateComment(playerId, commentId, request);
         return ResponseEntity.ok(response);
     }
+
+    @DeleteMapping("/{commentId}")
+    public ResponseEntity<Void> deleteComment(@PathVariable Integer playerId,
+                                              @PathVariable Integer commentId) {
+        playerCommentService.deleteComment(playerId, commentId);
+        return ResponseEntity.noContent().build();
+    }
 }

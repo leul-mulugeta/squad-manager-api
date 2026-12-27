@@ -321,6 +321,70 @@ class PlayerCommentIntegrationTest {
         assertThat(storedComment.getUpdatedAt()).isNull();
     }
 
+    @Test
+    void deleteComment_shouldDeleteOnlyRequestedComment() throws Exception {
+        Player player = savePlayer(false);
+        LocalDateTime createdAt = LocalDateTime.of(2026, 3, 1, 10, 0, 0);
+        PlayerComment commentToDelete = saveComment(player, "À supprimer", createdAt, null);
+        PlayerComment remainingComment = saveComment(player, "À conserver", createdAt.plusHours(1), null);
+
+        mockMvc.perform(delete(COMMENT_ENDPOINT, player.getPlayerId(), commentToDelete.getCommentId()))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        assertThat(playerCommentRepository.existsById(commentToDelete.getCommentId())).isFalse();
+        assertThat(playerCommentRepository.existsById(remainingComment.getCommentId())).isTrue();
+    }
+
+    @Test
+    void deleteComment_shouldReturnNotFoundForMissingComment() throws Exception {
+        Player player = savePlayer(false);
+
+        mockMvc.perform(delete(COMMENT_ENDPOINT, player.getPlayerId(), 9999))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("PLAYER_COMMENT_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+    }
+
+    @Test
+    void deleteComment_shouldReturnNotFoundWhenCommentBelongsToAnotherPlayer() throws Exception {
+        Player player = savePlayer(false);
+        Player otherPlayer = savePlayer(false);
+        PlayerComment otherComment = saveComment(otherPlayer, "Texte original", LocalDateTime.of(2026, 3, 1, 10, 0, 0), null);
+
+        mockMvc.perform(delete(COMMENT_ENDPOINT, player.getPlayerId(), otherComment.getCommentId()))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("PLAYER_COMMENT_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+
+        assertThat(playerCommentRepository.existsById(otherComment.getCommentId())).isTrue();
+    }
+
+    @Test
+    void deleteComment_shouldReturnNotFoundForMissingPlayer() throws Exception {
+        mockMvc.perform(delete(COMMENT_ENDPOINT, 9999, 1))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("PLAYER_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+    }
+
+    @Test
+    void deleteComment_shouldReturnNotFoundForDeletedPlayer() throws Exception {
+        Player deletedPlayer = savePlayer(true);
+        PlayerComment comment = saveComment(deletedPlayer, "Texte original", LocalDateTime.of(2026, 3, 1, 10, 0, 0), null);
+
+        mockMvc.perform(delete(COMMENT_ENDPOINT, deletedPlayer.getPlayerId(), comment.getCommentId()))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("PLAYER_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+
+        assertThat(playerCommentRepository.existsById(comment.getCommentId())).isTrue();
+    }
+
     private Player savePlayer(boolean deleted) {
         int license = nextLicenseNumber++;
         return playerRepository.save(Player.builder()

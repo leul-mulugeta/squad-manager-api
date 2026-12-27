@@ -49,9 +49,7 @@ public class PlayerCommentService {
 
     @Transactional(readOnly = true)
     public List<PlayerCommentResponse> getComments(Integer playerId) {
-        if (!playerRepository.existsByPlayerIdAndDeletedFalse(playerId)) {
-            throw new PlayerNotFoundException();
-        }
+        ensureActivePlayerExists(playerId);
 
         return playerCommentRepository.findAllByPlayer_PlayerIdOrderByCreatedAtDescCommentIdDesc(playerId)
                 .stream()
@@ -61,9 +59,7 @@ public class PlayerCommentService {
 
     @Transactional
     public PlayerCommentResponse updateComment(Integer playerId, Integer commentId, PlayerCommentRequest request) {
-        if (!playerRepository.existsByPlayerIdAndDeletedFalse(playerId)) {
-            throw new PlayerNotFoundException();
-        }
+        ensureActivePlayerExists(playerId);
 
         PlayerComment comment = playerCommentRepository.findByCommentIdAndPlayer_PlayerId(commentId, playerId)
                 .orElseThrow(PlayerCommentNotFoundException::new);
@@ -73,5 +69,21 @@ public class PlayerCommentService {
 
         PlayerComment savedComment = playerCommentRepository.save(comment);
         return toResponse(savedComment);
+    }
+
+    @Transactional
+    public void deleteComment(Integer playerId, Integer commentId) {
+        ensureActivePlayerExists(playerId);
+
+        PlayerComment comment = playerCommentRepository.findByCommentIdAndPlayer_PlayerId(commentId, playerId)
+                .orElseThrow(PlayerCommentNotFoundException::new);
+
+        playerCommentRepository.delete(comment);
+    }
+
+    private void ensureActivePlayerExists(Integer playerId) {
+        if (!playerRepository.existsByPlayerIdAndDeletedFalse(playerId)) {
+            throw new PlayerNotFoundException();
+        }
     }
 }
