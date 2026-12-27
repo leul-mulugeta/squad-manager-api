@@ -32,9 +32,9 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.nullValue;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -44,6 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class MatchParticipantIntegrationTest {
 
     private static final String PARTICIPANTS_ENDPOINT = "/matches/{matchId}/participants";
+    private static final String EVALUATIONS_ENDPOINT = "/matches/{matchId}/evaluations";
 
     @Autowired
     private MockMvc mockMvc;
@@ -538,6 +539,196 @@ class MatchParticipantIntegrationTest {
         assertThat(matchParticipantRepository.count()).isZero();
     }
 
+    @Test
+    void updateEvaluations_shouldPartiallyUpdateRatingsAndPreserveUntouchedParticipants() throws Exception {
+        Match playedMatch = saveMatch(LocalDateTime.now().minusDays(1).truncatedTo(ChronoUnit.SECONDS), MatchStatus.PLAYED);
+        Match otherPlayedMatch = saveMatch(LocalDateTime.now().minusDays(2).truncatedTo(ChronoUnit.SECONDS), MatchStatus.PLAYED);
+        List<Player> players = saveActivePlayers(3);
+
+        saveParticipant(playedMatch, players.get(0), ParticipationRole.STARTER, PlayerPosition.GOALKEEPER, 3);
+        saveParticipant(playedMatch, players.get(1), ParticipationRole.STARTER, PlayerPosition.DEFENDER, null);
+        saveParticipant(playedMatch, players.get(2), ParticipationRole.SUBSTITUTE, PlayerPosition.FORWARD, 2);
+        saveParticipant(otherPlayedMatch, players.get(0), ParticipationRole.STARTER, PlayerPosition.GOALKEEPER, 1);
+
+        ArrayNode request = jsonMapper.createArrayNode();
+        request.add(evaluationNode(players.get(0).getPlayerId(), 5));
+        request.add(evaluationNode(players.get(1).getPlayerId(), 4));
+
+        mockMvc.perform(patch(EVALUATIONS_ENDPOINT, playedMatch.getMatchId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].playerId").value(players.get(0).getPlayerId()))
+                .andExpect(jsonPath("$[0].rating").value(5))
+                .andExpect(jsonPath("$[1].playerId").value(players.get(1).getPlayerId()))
+                .andExpect(jsonPath("$[1].rating").value(4))
+                .andExpect(jsonPath("$[2].playerId").value(players.get(2).getPlayerId()))
+                .andExpect(jsonPath("$[2].rating").value(2));
+
+        List<MatchParticipant> saved = matchParticipantRepository.findAllByMatch_MatchId(playedMatch.getMatchId());
+        assertThat(saved)
+                .extracting(p -> p.getPlayer().getPlayerId(), MatchParticipant::getRating)
+                .containsExactlyInAnyOrder(
+                        tuple(players.get(0).getPlayerId(), 5),
+                        tuple(players.get(1).getPlayerId(), 4),
+                        tuple(players.get(2).getPlayerId(), 2)
+                );
+        assertThat(matchParticipantRepository.findAllByMatch_MatchId(otherPlayedMatch.getMatchId()))
+                .singleElement()
+                .extracting(MatchParticipant::getRating)
+                .isEqualTo(1);
+    }
+
+    @Test
+    void updateEvaluations_shouldReturnNotFoundForMissingMatch() throws Exception {
+        ArrayNode request = jsonMapper.createArrayNode();
+        request.add(evaluationNode(1, 4));
+
+        mockMvc.perform(patch(EVALUATIONS_ENDPOINT, 9999)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request.toString()))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = MatchStatus.class, names = {"SCHEDULED", "CANCELLED"})
+    void updateEvaluations_shouldRejectNonPlayedMatch(MatchStatus status) throws Exception {
+        Match match = saveMatch(LocalDateTime.now().plusDays(2).truncatedTo(ChronoUnit.SECONDS), status);
+        Player player = savePlayer(PlayerStatus.ACTIVE, false);
+        saveParticipant(match, player, ParticipationRole.STARTER, PlayerPosition.GOALKEEPER, null);
+
+        ArrayNode request = jsonMapper.createArrayNode();
+        request.add(evaluationNode(player.getPlayerId(), 4));
+
+        mockMvc.perform(patch(EVALUATIONS_ENDPOINT, match.getMatchId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request.toString()))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MATCH_STATUS_CONFLICT"))
+                .andExpect(jsonPath("$.detail").value("Seuls les joueurs d'un match joué peuvent être évalués."));
+
+        assertThat(matchParticipantRepository.findAllByMatch_MatchId(match.getMatchId()))
+                .singleElement()
+                .extracting(MatchParticipant::getRating)
+                .isNull();
+    }
+
+    @Test
+    void updateEvaluations_shouldRejectEmptyList() throws Exception {
+        Match playedMatch = saveMatch(LocalDateTime.now().minusDays(1).truncatedTo(ChronoUnit.SECONDS), MatchStatus.PLAYED);
+
+        mockMvc.perform(patch(EVALUATIONS_ENDPOINT, playedMatch.getMatchId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("[]"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.detail").value("Renseignez au moins une évaluation."));
+    }
+
+    @Test
+    void updateEvaluations_shouldRejectDuplicatePlayerId() throws Exception {
+        Match playedMatch = saveMatch(LocalDateTime.now().minusDays(1).truncatedTo(ChronoUnit.SECONDS), MatchStatus.PLAYED);
+        Player player = savePlayer(PlayerStatus.ACTIVE, false);
+        saveParticipant(playedMatch, player, ParticipationRole.STARTER, PlayerPosition.GOALKEEPER, null);
+
+        ArrayNode request = jsonMapper.createArrayNode();
+        request.add(evaluationNode(player.getPlayerId(), 4));
+        request.add(evaluationNode(player.getPlayerId(), 5));
+
+        mockMvc.perform(patch(EVALUATIONS_ENDPOINT, playedMatch.getMatchId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.detail").value("Un joueur ne peut pas être évalué plusieurs fois dans la même requête."));
+
+        assertThat(matchParticipantRepository.findAllByMatch_MatchId(playedMatch.getMatchId()))
+                .singleElement()
+                .extracting(MatchParticipant::getRating)
+                .isNull();
+    }
+
+    @Test
+    void updateEvaluations_shouldRejectPlayerNotInMatchLineupWithoutPartialSave() throws Exception {
+        Match playedMatch = saveMatch(LocalDateTime.now().minusDays(1).truncatedTo(ChronoUnit.SECONDS), MatchStatus.PLAYED);
+        Player participantPlayer = savePlayer(PlayerStatus.ACTIVE, false);
+        Player nonParticipantPlayer = savePlayer(PlayerStatus.ACTIVE, false);
+        saveParticipant(playedMatch, participantPlayer, ParticipationRole.STARTER, PlayerPosition.GOALKEEPER, null);
+
+        ArrayNode request = jsonMapper.createArrayNode();
+        request.add(evaluationNode(participantPlayer.getPlayerId(), 5));
+        request.add(evaluationNode(nonParticipantPlayer.getPlayerId(), 3));
+
+        mockMvc.perform(patch(EVALUATIONS_ENDPOINT, playedMatch.getMatchId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request.toString()))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MATCH_PARTICIPANT_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").value("Un ou plusieurs joueurs ne figurent pas sur la feuille de match."));
+
+        assertThat(matchParticipantRepository.findAllByMatch_MatchId(playedMatch.getMatchId()))
+                .singleElement()
+                .extracting(MatchParticipant::getRating)
+                .isNull();
+    }
+
+    @Test
+    void updateEvaluations_shouldReturnIndexedValidationErrorsForInvalidElements() throws Exception {
+        Match playedMatch = saveMatch(LocalDateTime.now().minusDays(1).truncatedTo(ChronoUnit.SECONDS), MatchStatus.PLAYED);
+
+        ArrayNode request = jsonMapper.createArrayNode();
+        request.add(jsonMapper.createObjectNode()
+                .put("playerId", 1)
+                .putNull("rating"));
+        request.add(jsonMapper.createObjectNode()
+                .put("playerId", 2)
+                .put("rating", 6));
+        request.add(jsonMapper.createObjectNode()
+                .put("playerId", 0)
+                .put("rating", 0));
+        request.addNull();
+
+        mockMvc.perform(patch(EVALUATIONS_ENDPOINT, playedMatch.getMatchId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errors.length()").value(5))
+                .andExpect(jsonPath("$.errors['[0].rating']").value("La note est obligatoire."))
+                .andExpect(jsonPath("$.errors['[1].rating']").value("La note doit être comprise entre 1 et 5."))
+                .andExpect(jsonPath("$.errors['[2].playerId']").value("L'identifiant du joueur doit être un entier positif."))
+                .andExpect(jsonPath("$.errors['[2].rating']").value("La note doit être comprise entre 1 et 5."))
+                .andExpect(jsonPath("$.errors['[3]']").value("Chaque évaluation doit être renseignée."));
+    }
+
+    @Test
+    void updateEvaluations_shouldRejectDecimalRating() throws Exception {
+        Match playedMatch = saveMatch(LocalDateTime.now().minusDays(1).truncatedTo(ChronoUnit.SECONDS), MatchStatus.PLAYED);
+
+        ArrayNode request = jsonMapper.createArrayNode();
+        request.add(jsonMapper.createObjectNode()
+                .put("playerId", 1)
+                .put("rating", 4.5));
+
+        mockMvc.perform(patch(EVALUATIONS_ENDPOINT, playedMatch.getMatchId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_BODY"))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors['[0].rating']").value("La valeur fournie est invalide."));
+    }
+
     private Match saveScheduledMatch() {
         return saveMatch(LocalDateTime.now().plusDays(7).truncatedTo(ChronoUnit.SECONDS), MatchStatus.SCHEDULED);
     }
@@ -592,6 +783,12 @@ class MatchParticipantIntegrationTest {
                 .put("playerId", playerId)
                 .put("role", role.name())
                 .put("position", position.name());
+    }
+
+    private ObjectNode evaluationNode(Integer playerId, Integer rating) {
+        return jsonMapper.createObjectNode()
+                .put("playerId", playerId)
+                .put("rating", rating);
     }
 
     private void saveParticipant(Match match, Player player, ParticipationRole role, PlayerPosition position, Integer rating) {

@@ -1,5 +1,6 @@
 package io.github.leulmulugeta.squadmanager.controller;
 
+import io.github.leulmulugeta.squadmanager.dto.MatchEvaluationRequest;
 import io.github.leulmulugeta.squadmanager.dto.MatchParticipantRequest;
 import io.github.leulmulugeta.squadmanager.dto.MatchParticipantResponse;
 import io.github.leulmulugeta.squadmanager.service.MatchParticipantService;
@@ -29,6 +30,14 @@ public class MatchParticipantController {
             @PathVariable Integer matchId,
             @Valid @RequestBody List<@NotNull(message = "Chaque participant doit être renseigné.") MatchParticipantRequest> requests) {
         List<MatchParticipantResponse> response = matchParticipantService.replaceParticipants(matchId, requests);
+        return ResponseEntity.ok(response);
+    }
+
+    @PatchMapping("/evaluations")
+    public ResponseEntity<List<MatchParticipantResponse>> updateEvaluations(
+            @PathVariable Integer matchId,
+            @Valid @RequestBody List<@NotNull(message = "Chaque évaluation doit être renseignée.") MatchEvaluationRequest> requests) {
+        List<MatchParticipantResponse> response = matchParticipantService.updateEvaluations(matchId, requests);
         return ResponseEntity.ok(response);
     }
 }

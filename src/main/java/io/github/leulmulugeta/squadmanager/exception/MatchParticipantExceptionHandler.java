@@ -21,4 +21,18 @@ public class MatchParticipantExceptionHandler {
         problem.setProperty("code", "PLAYER_NOT_AVAILABLE");
         return problem;
     }
+
+    @ExceptionHandler(InvalidMatchEvaluationException.class)
+    public ProblemDetail handleInvalidMatchEvaluation(InvalidMatchEvaluationException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setProperty("code", "VALIDATION_ERROR");
+        return problem;
+    }
+
+    @ExceptionHandler(MatchParticipantNotFoundException.class)
+    public ProblemDetail handleMatchParticipantNotFound(MatchParticipantNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setProperty("code", "MATCH_PARTICIPANT_NOT_FOUND");
+        return problem;
+    }
 }

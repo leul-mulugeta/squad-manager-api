@@ -1,5 +1,6 @@
 package io.github.leulmulugeta.squadmanager.service;
 
+import io.github.leulmulugeta.squadmanager.dto.MatchEvaluationRequest;
 import io.github.leulmulugeta.squadmanager.dto.MatchParticipantRequest;
 import io.github.leulmulugeta.squadmanager.dto.MatchParticipantResponse;
 import io.github.leulmulugeta.squadmanager.exception.*;
@@ -51,6 +52,13 @@ public class MatchParticipantService {
                 .build();
     }
 
+    private static List<MatchParticipantResponse> toSortedResponses(List<MatchParticipant> participants) {
+        return participants.stream()
+                .sorted(PARTICIPANT_ORDER)
+                .map(MatchParticipantService::toResponse)
+                .toList();
+    }
+
     private static Set<Integer> validateLineup(List<MatchParticipantRequest> requests) {
         Set<Integer> seenPlayerIds = new HashSet<>();
         int starters = 0;
@@ -93,10 +101,7 @@ public class MatchParticipantService {
             throw new MatchNotFoundException();
         }
 
-        return matchParticipantRepository.findAllByMatch_MatchId(matchId).stream()
-                .sorted(PARTICIPANT_ORDER)
-                .map(MatchParticipantService::toResponse)
-                .toList();
+        return toSortedResponses(matchParticipantRepository.findAllByMatch_MatchId(matchId));
     }
 
     @Transactional
@@ -139,9 +144,46 @@ public class MatchParticipantService {
 
         List<MatchParticipant> savedParticipants = matchParticipantRepository.saveAll(participants);
 
-        return savedParticipants.stream()
-                .sorted(PARTICIPANT_ORDER)
-                .map(MatchParticipantService::toResponse)
-                .toList();
+        return toSortedResponses(savedParticipants);
+    }
+
+    @Transactional
+    public List<MatchParticipantResponse> updateEvaluations(Integer matchId,
+                                                            List<MatchEvaluationRequest> requests) {
+        if (requests.isEmpty()) {
+            throw new InvalidMatchEvaluationException("Renseignez au moins une évaluation.");
+        }
+
+        Set<Integer> seenPlayerIds = new HashSet<>();
+        for (MatchEvaluationRequest request : requests) {
+            if (!seenPlayerIds.add(request.getPlayerId())) {
+                throw new InvalidMatchEvaluationException("Un joueur ne peut pas être évalué plusieurs fois dans la même requête.");
+            }
+        }
+
+        Match match = matchRepository.findById(matchId)
+                .orElseThrow(MatchNotFoundException::new);
+
+        if (match.getStatus() != MatchStatus.PLAYED) {
+            throw new MatchStatusConflictException("Seuls les joueurs d'un match joué peuvent être évalués.");
+        }
+
+        List<MatchParticipant> participants = matchParticipantRepository.findAllByMatch_MatchId(matchId);
+        Map<Integer, MatchParticipant> participantsByPlayerId = participants.stream()
+                .collect(Collectors.toMap(p -> p.getPlayer().getPlayerId(), Function.identity()));
+
+        boolean hasUnknownParticipant = requests.stream()
+                .anyMatch(request -> !participantsByPlayerId.containsKey(request.getPlayerId()));
+        if (hasUnknownParticipant) {
+            throw new MatchParticipantNotFoundException();
+        }
+
+        for (MatchEvaluationRequest request : requests) {
+            participantsByPlayerId.get(request.getPlayerId()).setRating(request.getRating());
+        }
+
+        List<MatchParticipant> savedParticipants = matchParticipantRepository.saveAll(participants);
+
+        return toSortedResponses(savedParticipants);
     }
 }
