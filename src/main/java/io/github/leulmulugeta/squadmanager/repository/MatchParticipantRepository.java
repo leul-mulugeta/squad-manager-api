@@ -11,5 +11,7 @@ public interface MatchParticipantRepository extends JpaRepository<MatchParticipa
     @EntityGraph(attributePaths = "player")
     List<MatchParticipant> findAllByMatch_MatchId(Integer matchId);
 
+    boolean existsByMatch_MatchId(Integer matchId);
+
     void deleteAllByMatch_MatchId(Integer matchId);
 }

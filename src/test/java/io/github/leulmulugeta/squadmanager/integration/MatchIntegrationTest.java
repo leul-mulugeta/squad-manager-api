@@ -2,9 +2,12 @@ package io.github.leulmulugeta.squadmanager.integration;
 
 import io.github.leulmulugeta.squadmanager.MySqlTestConfiguration;
 import io.github.leulmulugeta.squadmanager.model.Match;
-import io.github.leulmulugeta.squadmanager.model.enums.MatchLocation;
-import io.github.leulmulugeta.squadmanager.model.enums.MatchStatus;
+import io.github.leulmulugeta.squadmanager.model.MatchParticipant;
+import io.github.leulmulugeta.squadmanager.model.Player;
+import io.github.leulmulugeta.squadmanager.model.enums.*;
+import io.github.leulmulugeta.squadmanager.repository.MatchParticipantRepository;
 import io.github.leulmulugeta.squadmanager.repository.MatchRepository;
+import io.github.leulmulugeta.squadmanager.repository.PlayerRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -21,6 +24,8 @@ import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
@@ -46,14 +51,25 @@ class MatchIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
+    private MatchParticipantRepository matchParticipantRepository;
+
+    @Autowired
     private MatchRepository matchRepository;
+
+    @Autowired
+    private PlayerRepository playerRepository;
 
     @Autowired
     private JsonMapper jsonMapper;
 
+    private int nextLicenseNumber;
+
     @BeforeEach
     void clearMatches() {
+        matchParticipantRepository.deleteAll();
         matchRepository.deleteAll();
+        playerRepository.deleteAll();
+        nextLicenseNumber = 1000;
     }
 
     @Test
@@ -412,6 +428,28 @@ class MatchIntegrationTest {
                 .andExpect(jsonPath("$.detail").isNotEmpty());
     }
 
+    @ParameterizedTest
+    @EnumSource(value = MatchStatus.class, names = {"SCHEDULED", "CANCELLED"})
+    void deleteMatch_shouldDeleteAssociatedParticipantsForNonPlayedMatch(MatchStatus status) throws Exception {
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        Match match = matchRepository.save(matchBuilder(now.plusDays(7))
+                .status(status)
+                .build());
+        Match otherMatch = saveScheduledMatch();
+        Player player = savePlayer(PlayerStatus.ACTIVE);
+        saveParticipant(match, player);
+        saveParticipant(otherMatch, player);
+
+        mockMvc.perform(delete(MATCH_ENDPOINT, match.getMatchId()))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+
+        assertThat(matchRepository.findById(match.getMatchId())).isEmpty();
+        assertThat(matchParticipantRepository.findAllByMatch_MatchId(match.getMatchId())).isEmpty();
+        assertThat(matchRepository.findById(otherMatch.getMatchId())).isPresent();
+        assertThat(matchParticipantRepository.findAllByMatch_MatchId(otherMatch.getMatchId())).hasSize(1);
+    }
+
     @Test
     void deleteMatch_shouldRejectPlayedMatch() throws Exception {
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
@@ -420,6 +458,7 @@ class MatchIntegrationTest {
                 .teamScore(2)
                 .opponentScore(1)
                 .build());
+        saveParticipant(playedMatch, savePlayer(PlayerStatus.ACTIVE));
 
         mockMvc.perform(delete(MATCH_ENDPOINT, playedMatch.getMatchId()))
                 .andExpect(status().isConflict())
@@ -429,6 +468,7 @@ class MatchIntegrationTest {
 
         Match storedMatch = matchRepository.findById(playedMatch.getMatchId()).orElseThrow();
         assertThat(storedMatch).usingRecursiveComparison().isEqualTo(playedMatch);
+        assertThat(matchParticipantRepository.findAllByMatch_MatchId(playedMatch.getMatchId())).hasSize(1);
     }
 
     @Test
@@ -499,6 +539,7 @@ class MatchIntegrationTest {
     void updateMatchResult_shouldRecordScoresAndMarkMatchAsPlayed() throws Exception {
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
         Match match = matchRepository.save(matchBuilder(now.minusHours(2)).build());
+        saveParticipant(match, savePlayer(PlayerStatus.INJURED));
 
         mockMvc.perform(patch(MATCH_RESULT_ENDPOINT, match.getMatchId())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -528,6 +569,7 @@ class MatchIntegrationTest {
                 .teamScore(2)
                 .opponentScore(0)
                 .build());
+        saveParticipant(match, savePlayer(PlayerStatus.ACTIVE));
 
         mockMvc.perform(patch(MATCH_RESULT_ENDPOINT, match.getMatchId())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -543,6 +585,23 @@ class MatchIntegrationTest {
         assertThat(updatedMatch.getStatus()).isEqualTo(MatchStatus.PLAYED);
         assertThat(updatedMatch.getTeamScore()).isEqualTo(3);
         assertThat(updatedMatch.getOpponentScore()).isEqualTo(1);
+    }
+
+    @Test
+    void updateMatchResult_shouldRejectMatchWithoutLineup() throws Exception {
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        Match match = matchRepository.save(matchBuilder(now.minusHours(2)).build());
+
+        mockMvc.perform(patch(MATCH_RESULT_ENDPOINT, match.getMatchId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"teamScore\": 2, \"opponentScore\": 0}"))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MATCH_LINEUP_REQUIRED"))
+                .andExpect(jsonPath("$.detail").value("Une feuille de match est requise pour enregistrer le résultat."));
+
+        Match storedMatch = matchRepository.findById(match.getMatchId()).orElseThrow();
+        assertThat(storedMatch).usingRecursiveComparison().isEqualTo(match);
     }
 
     @Test
@@ -634,5 +693,28 @@ class MatchIntegrationTest {
 
     private String formatDateTime(LocalDateTime dateTime) {
         return DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(dateTime.truncatedTo(ChronoUnit.SECONDS));
+    }
+
+    private Player savePlayer(PlayerStatus status) {
+        int license = nextLicenseNumber++;
+        return playerRepository.save(Player.builder()
+                .licenseNumber(license)
+                .firstName("Prénom" + license)
+                .lastName("Nom" + license)
+                .birthDate(LocalDate.of(2000, 1, 1))
+                .height(180)
+                .weight(new BigDecimal("75.0"))
+                .status(status)
+                .position(PlayerPosition.GOALKEEPER)
+                .build());
+    }
+
+    private void saveParticipant(Match match, Player player) {
+        matchParticipantRepository.save(MatchParticipant.builder()
+                .match(match)
+                .player(player)
+                .role(ParticipationRole.STARTER)
+                .position(PlayerPosition.GOALKEEPER)
+                .build());
     }
 }

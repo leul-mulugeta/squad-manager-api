@@ -28,4 +28,11 @@ public class MatchExceptionHandler {
         problem.setProperty("code", "MATCH_NOT_STARTED");
         return problem;
     }
+
+    @ExceptionHandler(MatchLineupRequiredException.class)
+    public ProblemDetail handleMatchLineupRequired(MatchLineupRequiredException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setProperty("code", "MATCH_LINEUP_REQUIRED");
+        return problem;
+    }
 }

@@ -4,12 +4,10 @@ import io.github.leulmulugeta.squadmanager.dto.CreateMatchRequest;
 import io.github.leulmulugeta.squadmanager.dto.MatchResponse;
 import io.github.leulmulugeta.squadmanager.dto.UpdateMatchRequest;
 import io.github.leulmulugeta.squadmanager.dto.UpdateMatchResultRequest;
-import io.github.leulmulugeta.squadmanager.exception.EmptyUpdateException;
-import io.github.leulmulugeta.squadmanager.exception.MatchNotFoundException;
-import io.github.leulmulugeta.squadmanager.exception.MatchNotStartedException;
-import io.github.leulmulugeta.squadmanager.exception.MatchStatusConflictException;
+import io.github.leulmulugeta.squadmanager.exception.*;
 import io.github.leulmulugeta.squadmanager.model.Match;
 import io.github.leulmulugeta.squadmanager.model.enums.MatchStatus;
+import io.github.leulmulugeta.squadmanager.repository.MatchParticipantRepository;
 import io.github.leulmulugeta.squadmanager.repository.MatchRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -23,6 +21,7 @@ import java.util.List;
 public class MatchService {
 
     private final MatchRepository matchRepository;
+    private final MatchParticipantRepository matchParticipantRepository;
 
     private static MatchResponse toResponse(Match match) {
         return MatchResponse.builder()
@@ -109,6 +108,8 @@ public class MatchService {
             throw new MatchStatusConflictException("Impossible de supprimer un match déjà joué.");
         }
 
+        matchParticipantRepository.deleteAllByMatch_MatchId(matchId);
+        matchParticipantRepository.flush();
         matchRepository.delete(match);
     }
 
@@ -137,6 +138,10 @@ public class MatchService {
 
         if (match.getKickoffAt().isAfter(LocalDateTime.now())) {
             throw new MatchNotStartedException();
+        }
+
+        if (!matchParticipantRepository.existsByMatch_MatchId(matchId)) {
+            throw new MatchLineupRequiredException();
         }
 
         match.setTeamScore(request.getTeamScore());

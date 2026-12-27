@@ -4,6 +4,7 @@ import io.github.leulmulugeta.squadmanager.MySqlTestConfiguration;
 import io.github.leulmulugeta.squadmanager.model.Player;
 import io.github.leulmulugeta.squadmanager.model.enums.PlayerPosition;
 import io.github.leulmulugeta.squadmanager.model.enums.PlayerStatus;
+import io.github.leulmulugeta.squadmanager.repository.MatchParticipantRepository;
 import io.github.leulmulugeta.squadmanager.repository.PlayerRepository;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +44,9 @@ class PlayerIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
+    private MatchParticipantRepository matchParticipantRepository;
+
+    @Autowired
     private PlayerRepository playerRepository;
 
     @Autowired
@@ -50,6 +54,7 @@ class PlayerIntegrationTest {
 
     @BeforeEach
     void clearPlayers() {
+        matchParticipantRepository.deleteAll();
         playerRepository.deleteAll();
     }
 
