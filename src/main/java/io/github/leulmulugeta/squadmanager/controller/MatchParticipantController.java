@@ -18,6 +18,12 @@ public class MatchParticipantController {
 
     private final MatchParticipantService matchParticipantService;
 
+    @GetMapping("/participants")
+    public ResponseEntity<List<MatchParticipantResponse>> getParticipants(@PathVariable Integer matchId) {
+        List<MatchParticipantResponse> response = matchParticipantService.getParticipants(matchId);
+        return ResponseEntity.ok(response);
+    }
+
     @PutMapping("/participants")
     public ResponseEntity<List<MatchParticipantResponse>> replaceParticipants(
             @PathVariable Integer matchId,

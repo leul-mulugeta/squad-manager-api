@@ -87,6 +87,18 @@ public class MatchParticipantService {
         return seenPlayerIds;
     }
 
+    @Transactional(readOnly = true)
+    public List<MatchParticipantResponse> getParticipants(Integer matchId) {
+        if (!matchRepository.existsById(matchId)) {
+            throw new MatchNotFoundException();
+        }
+
+        return matchParticipantRepository.findAllByMatch_MatchId(matchId).stream()
+                .sorted(PARTICIPANT_ORDER)
+                .map(MatchParticipantService::toResponse)
+                .toList();
+    }
+
     @Transactional
     public List<MatchParticipantResponse> replaceParticipants(Integer matchId,
                                                               List<MatchParticipantRequest> requests) {

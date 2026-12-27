@@ -33,6 +33,7 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -67,6 +68,86 @@ class MatchParticipantIntegrationTest {
         matchRepository.deleteAll();
         playerRepository.deleteAll();
         nextLicenseNumber = 1000;
+    }
+
+    @Test
+    void getParticipants_shouldReturnOrderedParticipantsForRequestedMatchOnly() throws Exception {
+        Match match = saveScheduledMatch();
+        Match otherMatch = saveScheduledMatch();
+        List<Player> players = saveActivePlayers(4);
+
+        saveParticipant(match, players.get(3), ParticipationRole.SUBSTITUTE, PlayerPosition.GOALKEEPER, null);
+        saveParticipant(match, players.get(2), ParticipationRole.STARTER, PlayerPosition.FORWARD, 5);
+        saveParticipant(match, players.get(1), ParticipationRole.STARTER, PlayerPosition.DEFENDER, 4);
+        saveParticipant(match, players.get(0), ParticipationRole.STARTER, PlayerPosition.GOALKEEPER, null);
+        saveParticipant(otherMatch, players.get(0), ParticipationRole.STARTER, PlayerPosition.GOALKEEPER, 3);
+
+        mockMvc.perform(get(PARTICIPANTS_ENDPOINT, match.getMatchId()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[0].playerId").value(players.get(0).getPlayerId()))
+                .andExpect(jsonPath("$[0].firstName").value(players.get(0).getFirstName()))
+                .andExpect(jsonPath("$[0].lastName").value(players.get(0).getLastName()))
+                .andExpect(jsonPath("$[0].playerStatus").value("ACTIVE"))
+                .andExpect(jsonPath("$[0].role").value("STARTER"))
+                .andExpect(jsonPath("$[0].position").value("GOALKEEPER"))
+                .andExpect(jsonPath("$[0].rating").value(nullValue()))
+                .andExpect(jsonPath("$[1].playerId").value(players.get(1).getPlayerId()))
+                .andExpect(jsonPath("$[1].role").value("STARTER"))
+                .andExpect(jsonPath("$[1].position").value("DEFENDER"))
+                .andExpect(jsonPath("$[1].rating").value(4))
+                .andExpect(jsonPath("$[2].playerId").value(players.get(2).getPlayerId()))
+                .andExpect(jsonPath("$[2].role").value("STARTER"))
+                .andExpect(jsonPath("$[2].position").value("FORWARD"))
+                .andExpect(jsonPath("$[2].rating").value(5))
+                .andExpect(jsonPath("$[3].playerId").value(players.get(3).getPlayerId()))
+                .andExpect(jsonPath("$[3].role").value("SUBSTITUTE"))
+                .andExpect(jsonPath("$[3].position").value("GOALKEEPER"))
+                .andExpect(jsonPath("$[3].rating").value(nullValue()));
+    }
+
+    @Test
+    void getParticipants_shouldReturnEmptyListWhenMatchHasNoParticipants() throws Exception {
+        Match match = saveScheduledMatch();
+
+        mockMvc.perform(get(PARTICIPANTS_ENDPOINT, match.getMatchId()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(content().json("[]"));
+    }
+
+    @Test
+    void getParticipants_shouldPreserveSoftDeletedPlayerAndReflectCurrentStatus() throws Exception {
+        Match match = saveScheduledMatch();
+        Player deletedPlayer = savePlayer(PlayerStatus.ACTIVE, false);
+        Player injuredPlayer = savePlayer(PlayerStatus.ACTIVE, false);
+
+        saveParticipant(match, deletedPlayer, ParticipationRole.STARTER, PlayerPosition.GOALKEEPER, 4);
+        saveParticipant(match, injuredPlayer, ParticipationRole.STARTER, PlayerPosition.DEFENDER, null);
+
+        deletedPlayer.setDeleted(true);
+        playerRepository.save(deletedPlayer);
+        injuredPlayer.setStatus(PlayerStatus.INJURED);
+        playerRepository.save(injuredPlayer);
+
+        mockMvc.perform(get(PARTICIPANTS_ENDPOINT, match.getMatchId()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].playerId").value(deletedPlayer.getPlayerId()))
+                .andExpect(jsonPath("$[0].rating").value(4))
+                .andExpect(jsonPath("$[1].playerId").value(injuredPlayer.getPlayerId()))
+                .andExpect(jsonPath("$[1].playerStatus").value("INJURED"));
+    }
+
+    @Test
+    void getParticipants_shouldReturnNotFoundForMissingMatch() throws Exception {
+        mockMvc.perform(get(PARTICIPANTS_ENDPOINT, 9999))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
     }
 
     @Test
@@ -511,5 +592,15 @@ class MatchParticipantIntegrationTest {
                 .put("playerId", playerId)
                 .put("role", role.name())
                 .put("position", position.name());
+    }
+
+    private void saveParticipant(Match match, Player player, ParticipationRole role, PlayerPosition position, Integer rating) {
+        matchParticipantRepository.save(MatchParticipant.builder()
+                .match(match)
+                .player(player)
+                .role(role)
+                .position(position)
+                .rating(rating)
+                .build());
     }
 }
