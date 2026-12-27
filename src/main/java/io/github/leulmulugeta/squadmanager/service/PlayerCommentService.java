@@ -2,6 +2,7 @@ package io.github.leulmulugeta.squadmanager.service;
 
 import io.github.leulmulugeta.squadmanager.dto.PlayerCommentRequest;
 import io.github.leulmulugeta.squadmanager.dto.PlayerCommentResponse;
+import io.github.leulmulugeta.squadmanager.exception.PlayerCommentNotFoundException;
 import io.github.leulmulugeta.squadmanager.exception.PlayerNotFoundException;
 import io.github.leulmulugeta.squadmanager.model.Player;
 import io.github.leulmulugeta.squadmanager.model.PlayerComment;
@@ -56,5 +57,21 @@ public class PlayerCommentService {
                 .stream()
                 .map(PlayerCommentService::toResponse)
                 .toList();
+    }
+
+    @Transactional
+    public PlayerCommentResponse updateComment(Integer playerId, Integer commentId, PlayerCommentRequest request) {
+        if (!playerRepository.existsByPlayerIdAndDeletedFalse(playerId)) {
+            throw new PlayerNotFoundException();
+        }
+
+        PlayerComment comment = playerCommentRepository.findByCommentIdAndPlayer_PlayerId(commentId, playerId)
+                .orElseThrow(PlayerCommentNotFoundException::new);
+
+        comment.setContent(request.getContent());
+        comment.setUpdatedAt(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
+
+        PlayerComment savedComment = playerCommentRepository.save(comment);
+        return toResponse(savedComment);
     }
 }

@@ -30,8 +30,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -41,6 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PlayerCommentIntegrationTest {
 
     private static final String COMMENTS_ENDPOINT = "/players/{playerId}/comments";
+    private static final String COMMENT_ENDPOINT = COMMENTS_ENDPOINT + "/{commentId}";
 
     @Autowired
     private MockMvc mockMvc;
@@ -215,6 +215,110 @@ class PlayerCommentIntegrationTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.code").value("PLAYER_NOT_FOUND"))
                 .andExpect(jsonPath("$.detail").isNotEmpty());
+    }
+
+    @Test
+    void updateComment_shouldUpdateContentAndUpdatedAtWithoutChangingCreatedAt() throws Exception {
+        Player player = savePlayer(false);
+        LocalDateTime createdAt = LocalDateTime.of(2026, 3, 1, 10, 0, 0);
+        PlayerComment comment = saveComment(player, "Commentaire initial", createdAt, null);
+
+        MvcResult result = mockMvc.perform(patch(COMMENT_ENDPOINT, player.getPlayerId(), comment.getCommentId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(commentRequest("  Commentaire modifié  ").toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.commentId").value(comment.getCommentId()))
+                .andExpect(jsonPath("$.content").value("Commentaire modifié"))
+                .andExpect(jsonPath("$.createdAt").value("2026-03-01T10:00:00"))
+                .andExpect(jsonPath("$.updatedAt").isString())
+                .andReturn();
+
+        JsonNode body = jsonMapper.readTree(result.getResponse().getContentAsString());
+        PlayerComment updatedComment = playerCommentRepository.findById(comment.getCommentId()).orElseThrow();
+        assertThat(updatedComment.getContent()).isEqualTo("Commentaire modifié");
+        assertThat(updatedComment.getCreatedAt()).isEqualTo(createdAt);
+        assertThat(updatedComment.getUpdatedAt()).isEqualTo(LocalDateTime.parse(body.get("updatedAt").asString()));
+    }
+
+    @Test
+    void updateComment_shouldRejectBlankContentWithoutModifyingComment() throws Exception {
+        Player player = savePlayer(false);
+        LocalDateTime createdAt = LocalDateTime.of(2026, 3, 1, 10, 0, 0);
+        PlayerComment comment = saveComment(player, "Commentaire initial", createdAt, null);
+
+        mockMvc.perform(patch(COMMENT_ENDPOINT, player.getPlayerId(), comment.getCommentId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(commentRequest("   ").toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errors.length()").value(1))
+                .andExpect(jsonPath("$.errors.content").value("Le contenu du commentaire est obligatoire."));
+
+        PlayerComment storedComment = playerCommentRepository.findById(comment.getCommentId()).orElseThrow();
+        assertThat(storedComment.getContent()).isEqualTo("Commentaire initial");
+        assertThat(storedComment.getUpdatedAt()).isNull();
+    }
+
+    @Test
+    void updateComment_shouldReturnNotFoundForMissingComment() throws Exception {
+        Player player = savePlayer(false);
+
+        mockMvc.perform(patch(COMMENT_ENDPOINT, player.getPlayerId(), 9999)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(commentRequest("Nouveau texte").toString()))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("PLAYER_COMMENT_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+    }
+
+    @Test
+    void updateComment_shouldReturnNotFoundWhenCommentBelongsToAnotherPlayer() throws Exception {
+        Player player = savePlayer(false);
+        Player otherPlayer = savePlayer(false);
+        PlayerComment otherComment = saveComment(otherPlayer, "Texte original", LocalDateTime.of(2026, 3, 1, 10, 0, 0), null);
+
+        mockMvc.perform(patch(COMMENT_ENDPOINT, player.getPlayerId(), otherComment.getCommentId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(commentRequest("Tentative de modification").toString()))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("PLAYER_COMMENT_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+
+        PlayerComment storedComment = playerCommentRepository.findById(otherComment.getCommentId()).orElseThrow();
+        assertThat(storedComment.getContent()).isEqualTo("Texte original");
+        assertThat(storedComment.getUpdatedAt()).isNull();
+    }
+
+    @Test
+    void updateComment_shouldReturnNotFoundForMissingPlayer() throws Exception {
+        mockMvc.perform(patch(COMMENT_ENDPOINT, 9999, 1)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(commentRequest("Nouveau texte").toString()))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("PLAYER_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+    }
+
+    @Test
+    void updateComment_shouldReturnNotFoundForDeletedPlayer() throws Exception {
+        Player deletedPlayer = savePlayer(true);
+        PlayerComment comment = saveComment(deletedPlayer, "Texte original", LocalDateTime.of(2026, 3, 1, 10, 0, 0), null);
+
+        mockMvc.perform(patch(COMMENT_ENDPOINT, deletedPlayer.getPlayerId(), comment.getCommentId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(commentRequest("Nouveau texte").toString()))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("PLAYER_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+
+        PlayerComment storedComment = playerCommentRepository.findById(comment.getCommentId()).orElseThrow();
+        assertThat(storedComment.getContent()).isEqualTo("Texte original");
+        assertThat(storedComment.getUpdatedAt()).isNull();
     }
 
     private Player savePlayer(boolean deleted) {

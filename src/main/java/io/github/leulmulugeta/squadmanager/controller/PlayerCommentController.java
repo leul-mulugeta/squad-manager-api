@@ -35,4 +35,12 @@ public class PlayerCommentController {
         List<PlayerCommentResponse> response = playerCommentService.getComments(playerId);
         return ResponseEntity.ok(response);
     }
+
+    @PatchMapping("/{commentId}")
+    public ResponseEntity<PlayerCommentResponse> updateComment(@PathVariable Integer playerId,
+                                                               @PathVariable Integer commentId,
+                                                               @Valid @RequestBody PlayerCommentRequest request) {
+        PlayerCommentResponse response = playerCommentService.updateComment(playerId, commentId, request);
+        return ResponseEntity.ok(response);
+    }
 }
