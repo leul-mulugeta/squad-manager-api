@@ -13,6 +13,8 @@ public interface PlayerRepository extends JpaRepository<Player, Integer> {
 
     boolean existsByLicenseNumber(Integer licenseNumber);
 
+    boolean existsByPlayerIdAndDeletedFalse(Integer playerId);
+
     List<Player> findAllByDeletedFalse();
 
     List<Player> findAllByPlayerIdInAndDeletedFalse(Collection<Integer> playerIds);

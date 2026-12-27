@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
+import java.util.List;
 
 @RestController
 @RequestMapping("/players/{playerId}/comments")
@@ -27,5 +28,11 @@ public class PlayerCommentController {
                 .buildAndExpand(response.getCommentId())
                 .toUri();
         return ResponseEntity.created(location).body(response);
+    }
+
+    @GetMapping
+    public ResponseEntity<List<PlayerCommentResponse>> getComments(@PathVariable Integer playerId) {
+        List<PlayerCommentResponse> response = playerCommentService.getComments(playerId);
+        return ResponseEntity.ok(response);
     }
 }

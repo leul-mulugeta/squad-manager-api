@@ -30,6 +30,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -154,6 +155,68 @@ class PlayerCommentIntegrationTest {
         assertThat(playerCommentRepository.count()).isZero();
     }
 
+    @Test
+    void getComments_shouldReturnCommentsOrderedNewestFirstForRequestedPlayerOnly() throws Exception {
+        Player player = savePlayer(false);
+        Player otherPlayer = savePlayer(false);
+
+        LocalDateTime olderTime = LocalDateTime.of(2026, 3, 1, 10, 0, 0);
+        LocalDateTime sameTime = LocalDateTime.of(2026, 3, 2, 14, 30, 0);
+        LocalDateTime updatedTime = LocalDateTime.of(2026, 3, 3, 9, 15, 0);
+
+        PlayerComment firstAtSameTime = saveComment(player, "Deuxième commentaire", sameTime, null);
+        PlayerComment secondAtSameTime = saveComment(player, "Troisième commentaire", sameTime, updatedTime);
+        PlayerComment oldest = saveComment(player, "Premier commentaire", olderTime, null);
+        saveComment(otherPlayer, "Commentaire autre joueur", LocalDateTime.of(2026, 3, 4, 12, 0, 0), null);
+
+        mockMvc.perform(get(COMMENTS_ENDPOINT, player.getPlayerId()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].commentId").value(secondAtSameTime.getCommentId()))
+                .andExpect(jsonPath("$[0].content").value("Troisième commentaire"))
+                .andExpect(jsonPath("$[0].createdAt").value("2026-03-02T14:30:00"))
+                .andExpect(jsonPath("$[0].updatedAt").value("2026-03-03T09:15:00"))
+                .andExpect(jsonPath("$[1].commentId").value(firstAtSameTime.getCommentId()))
+                .andExpect(jsonPath("$[1].content").value("Deuxième commentaire"))
+                .andExpect(jsonPath("$[1].createdAt").value("2026-03-02T14:30:00"))
+                .andExpect(jsonPath("$[1].updatedAt").value(nullValue()))
+                .andExpect(jsonPath("$[2].commentId").value(oldest.getCommentId()))
+                .andExpect(jsonPath("$[2].content").value("Premier commentaire"))
+                .andExpect(jsonPath("$[2].createdAt").value("2026-03-01T10:00:00"))
+                .andExpect(jsonPath("$[2].updatedAt").value(nullValue()));
+    }
+
+    @Test
+    void getComments_shouldReturnEmptyListWhenPlayerHasNoComments() throws Exception {
+        Player player = savePlayer(false);
+
+        mockMvc.perform(get(COMMENTS_ENDPOINT, player.getPlayerId()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(content().json("[]"));
+    }
+
+    @Test
+    void getComments_shouldReturnNotFoundForMissingPlayer() throws Exception {
+        mockMvc.perform(get(COMMENTS_ENDPOINT, 9999))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("PLAYER_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+    }
+
+    @Test
+    void getComments_shouldReturnNotFoundForDeletedPlayer() throws Exception {
+        Player deletedPlayer = savePlayer(true);
+
+        mockMvc.perform(get(COMMENTS_ENDPOINT, deletedPlayer.getPlayerId()))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("PLAYER_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+    }
+
     private Player savePlayer(boolean deleted) {
         int license = nextLicenseNumber++;
         return playerRepository.save(Player.builder()
@@ -166,6 +229,15 @@ class PlayerCommentIntegrationTest {
                 .status(PlayerStatus.ACTIVE)
                 .position(PlayerPosition.MIDFIELDER)
                 .deleted(deleted)
+                .build());
+    }
+
+    private PlayerComment saveComment(Player player, String content, LocalDateTime createdAt, LocalDateTime updatedAt) {
+        return playerCommentRepository.save(PlayerComment.builder()
+                .player(player)
+                .content(content)
+                .createdAt(createdAt)
+                .updatedAt(updatedAt)
                 .build());
     }
 

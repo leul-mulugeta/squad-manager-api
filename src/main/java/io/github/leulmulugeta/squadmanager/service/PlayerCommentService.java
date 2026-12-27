@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -43,5 +44,17 @@ public class PlayerCommentService {
 
         PlayerComment savedComment = playerCommentRepository.save(comment);
         return toResponse(savedComment);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PlayerCommentResponse> getComments(Integer playerId) {
+        if (!playerRepository.existsByPlayerIdAndDeletedFalse(playerId)) {
+            throw new PlayerNotFoundException();
+        }
+
+        return playerCommentRepository.findAllByPlayer_PlayerIdOrderByCreatedAtDescCommentIdDesc(playerId)
+                .stream()
+                .map(PlayerCommentService::toResponse)
+                .toList();
     }
 }
