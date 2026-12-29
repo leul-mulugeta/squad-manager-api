@@ -34,6 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class StatisticsIntegrationTest {
 
     private static final String TEAM_STATISTICS_ENDPOINT = "/statistics/team";
+    private static final String PLAYERS_STATISTICS_ENDPOINT = "/statistics/players";
 
     @Autowired
     private MockMvc mockMvc;
@@ -165,6 +166,174 @@ class StatisticsIntegrationTest {
                 .andExpect(jsonPath("$.goalsScored").value(2))
                 .andExpect(jsonPath("$.goalsConceded").value(1))
                 .andExpect(jsonPath("$.goalDifference").value(1));
+    }
+
+    @Test
+    void getAllPlayersStatistics_shouldReturnEmptyListWhenNoActivePlayers() throws Exception {
+        mockMvc.perform(get(PLAYERS_STATISTICS_ENDPOINT))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(content().json("[]"));
+    }
+
+    @Test
+    void getAllPlayersStatistics_shouldExcludeDeletedPlayersAndOrderByPlayerId() throws Exception {
+        Player firstPlayer = savePlayer(PlayerStatus.ACTIVE, PlayerPosition.GOALKEEPER, false);
+        Player deletedPlayer = savePlayer(PlayerStatus.ACTIVE, PlayerPosition.FORWARD, true);
+        Player secondPlayer = savePlayer(PlayerStatus.INJURED, PlayerPosition.DEFENDER, false);
+
+        Match playedMatch = saveMatch(LocalDateTime.of(2026, 3, 1, 15, 0), MatchStatus.PLAYED, 2, 0);
+        saveParticipant(playedMatch, deletedPlayer, ParticipationRole.STARTER, PlayerPosition.FORWARD, 5);
+
+        mockMvc.perform(get(PLAYERS_STATISTICS_ENDPOINT))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].playerId").value(firstPlayer.getPlayerId()))
+                .andExpect(jsonPath("$[0].firstName").value(firstPlayer.getFirstName()))
+                .andExpect(jsonPath("$[0].lastName").value(firstPlayer.getLastName()))
+                .andExpect(jsonPath("$[0].status").value("ACTIVE"))
+                .andExpect(jsonPath("$[0].position").value("GOALKEEPER"))
+                .andExpect(jsonPath("$[1].playerId").value(secondPlayer.getPlayerId()))
+                .andExpect(jsonPath("$[1].firstName").value(secondPlayer.getFirstName()))
+                .andExpect(jsonPath("$[1].lastName").value(secondPlayer.getLastName()))
+                .andExpect(jsonPath("$[1].status").value("INJURED"))
+                .andExpect(jsonPath("$[1].position").value("DEFENDER"));
+    }
+
+    @Test
+    void getAllPlayersStatistics_shouldReturnZeroCountsAndNullMetricsWhenPlayerHasNoPlayedMatches() throws Exception {
+        Player player = savePlayer(PlayerStatus.ACTIVE, PlayerPosition.MIDFIELDER, false);
+        Match scheduledMatch = saveMatch(LocalDateTime.of(2026, 4, 1, 15, 0), MatchStatus.SCHEDULED, null, null);
+        Match cancelledMatch = saveMatch(LocalDateTime.of(2026, 4, 8, 15, 0), MatchStatus.CANCELLED, null, null);
+
+        saveParticipant(scheduledMatch, player, ParticipationRole.STARTER, PlayerPosition.MIDFIELDER, null);
+        saveParticipant(cancelledMatch, player, ParticipationRole.SUBSTITUTE, PlayerPosition.FORWARD, null);
+
+        mockMvc.perform(get(PLAYERS_STATISTICS_ENDPOINT))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].playerId").value(player.getPlayerId()))
+                .andExpect(jsonPath("$[0].starts").value(0))
+                .andExpect(jsonPath("$[0].substitutions").value(0))
+                .andExpect(jsonPath("$[0].totalParticipations").value(0))
+                .andExpect(jsonPath("$[0].matchesWon").value(0))
+                .andExpect(jsonPath("$[0].winRate").value(nullValue()))
+                .andExpect(jsonPath("$[0].averageRating").value(nullValue()))
+                .andExpect(jsonPath("$[0].bestRatedPosition").value(nullValue()))
+                .andExpect(jsonPath("$[0].currentSelectionStreak").value(0));
+    }
+
+    @Test
+    void getAllPlayersStatistics_shouldComputeStatsAndHandleUnratedParticipations() throws Exception {
+        Player ratedPlayer = savePlayer(PlayerStatus.INJURED, PlayerPosition.DEFENDER, false);
+        Player unratedPlayer = savePlayer(PlayerStatus.ACTIVE, PlayerPosition.GOALKEEPER, false);
+
+        Match win1 = saveMatch(LocalDateTime.of(2026, 3, 1, 15, 0), MatchStatus.PLAYED, 2, 0);
+        Match draw = saveMatch(LocalDateTime.of(2026, 3, 8, 15, 0), MatchStatus.PLAYED, 1, 1);
+        Match win2 = saveMatch(LocalDateTime.of(2026, 3, 15, 15, 0), MatchStatus.PLAYED, 3, 1);
+
+        saveParticipant(win1, ratedPlayer, ParticipationRole.STARTER, PlayerPosition.MIDFIELDER, 5);
+        saveParticipant(draw, ratedPlayer, ParticipationRole.STARTER, PlayerPosition.DEFENDER, null);
+        saveParticipant(win2, ratedPlayer, ParticipationRole.SUBSTITUTE, PlayerPosition.FORWARD, 4);
+
+        saveParticipant(win1, unratedPlayer, ParticipationRole.STARTER, PlayerPosition.GOALKEEPER, null);
+        saveParticipant(draw, unratedPlayer, ParticipationRole.STARTER, PlayerPosition.GOALKEEPER, null);
+
+        mockMvc.perform(get(PLAYERS_STATISTICS_ENDPOINT))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].playerId").value(ratedPlayer.getPlayerId()))
+                .andExpect(jsonPath("$[0].status").value("INJURED"))
+                .andExpect(jsonPath("$[0].position").value("DEFENDER"))
+                .andExpect(jsonPath("$[0].starts").value(2))
+                .andExpect(jsonPath("$[0].substitutions").value(1))
+                .andExpect(jsonPath("$[0].totalParticipations").value(3))
+                .andExpect(jsonPath("$[0].matchesWon").value(2))
+                .andExpect(jsonPath("$[0].winRate").value(66.67))
+                .andExpect(jsonPath("$[0].averageRating").value(4.5))
+                .andExpect(jsonPath("$[0].bestRatedPosition").value("MIDFIELDER"))
+                .andExpect(jsonPath("$[0].currentSelectionStreak").value(3))
+                .andExpect(jsonPath("$[1].playerId").value(unratedPlayer.getPlayerId()))
+                .andExpect(jsonPath("$[1].starts").value(2))
+                .andExpect(jsonPath("$[1].substitutions").value(0))
+                .andExpect(jsonPath("$[1].totalParticipations").value(2))
+                .andExpect(jsonPath("$[1].matchesWon").value(1))
+                .andExpect(jsonPath("$[1].winRate").value(50.0))
+                .andExpect(jsonPath("$[1].averageRating").value(nullValue()))
+                .andExpect(jsonPath("$[1].bestRatedPosition").value(nullValue()))
+                .andExpect(jsonPath("$[1].currentSelectionStreak").value(0));
+    }
+
+    @Test
+    void getAllPlayersStatistics_shouldBreakBestRatedPositionTiesByRatedCountThenEnumOrder() throws Exception {
+        Player countTieBreakerPlayer = savePlayer(PlayerStatus.ACTIVE, PlayerPosition.MIDFIELDER, false);
+        Player enumTieBreakerPlayer = savePlayer(PlayerStatus.ACTIVE, PlayerPosition.MIDFIELDER, false);
+
+        Match match1 = saveMatch(LocalDateTime.of(2026, 3, 1, 15, 0), MatchStatus.PLAYED, 1, 0);
+        Match match2 = saveMatch(LocalDateTime.of(2026, 3, 8, 15, 0), MatchStatus.PLAYED, 2, 1);
+        Match match3 = saveMatch(LocalDateTime.of(2026, 3, 15, 15, 0), MatchStatus.PLAYED, 0, 0);
+
+        // Same average (4.0): FORWARD has 2 rated matches vs GOALKEEPER with 1 => FORWARD wins
+        saveParticipant(match1, countTieBreakerPlayer, ParticipationRole.STARTER, PlayerPosition.GOALKEEPER, 4);
+        saveParticipant(match2, countTieBreakerPlayer, ParticipationRole.STARTER, PlayerPosition.FORWARD, 3);
+        saveParticipant(match3, countTieBreakerPlayer, ParticipationRole.STARTER, PlayerPosition.FORWARD, 5);
+
+        // Same average (4.0) and same count (1): DEFENDER comes before FORWARD in PlayerPosition enum
+        saveParticipant(match1, enumTieBreakerPlayer, ParticipationRole.STARTER, PlayerPosition.FORWARD, 4);
+        saveParticipant(match2, enumTieBreakerPlayer, ParticipationRole.STARTER, PlayerPosition.DEFENDER, 4);
+
+        mockMvc.perform(get(PLAYERS_STATISTICS_ENDPOINT))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].playerId").value(countTieBreakerPlayer.getPlayerId()))
+                .andExpect(jsonPath("$[0].averageRating").value(4.0))
+                .andExpect(jsonPath("$[0].bestRatedPosition").value("FORWARD"))
+                .andExpect(jsonPath("$[1].playerId").value(enumTieBreakerPlayer.getPlayerId()))
+                .andExpect(jsonPath("$[1].averageRating").value(4.0))
+                .andExpect(jsonPath("$[1].bestRatedPosition").value("DEFENDER"));
+    }
+
+    @Test
+    void getAllPlayersStatistics_shouldComputeCurrentSelectionStreakChronologically() throws Exception {
+        Player fullStreakPlayer = savePlayer(PlayerStatus.ACTIVE, PlayerPosition.DEFENDER, false);
+        Player brokenStreakPlayer = savePlayer(PlayerStatus.ACTIVE, PlayerPosition.MIDFIELDER, false);
+        Player absentLastMatchPlayer = savePlayer(PlayerStatus.ACTIVE, PlayerPosition.FORWARD, false);
+
+        LocalDateTime sameKickoff = LocalDateTime.of(2026, 3, 15, 15, 0);
+        Match match1 = saveMatch(LocalDateTime.of(2026, 3, 1, 15, 0), MatchStatus.PLAYED, 1, 0);
+        Match match2 = saveMatch(LocalDateTime.of(2026, 3, 8, 15, 0), MatchStatus.PLAYED, 2, 0);
+        Match match3 = saveMatch(sameKickoff, MatchStatus.PLAYED, 1, 1);
+        Match match4 = saveMatch(sameKickoff, MatchStatus.PLAYED, 3, 0);
+        // More recent scheduled match must not break the streak
+        saveMatch(LocalDateTime.of(2026, 3, 22, 15, 0), MatchStatus.SCHEDULED, null, null);
+
+        saveParticipant(match1, fullStreakPlayer, ParticipationRole.STARTER, PlayerPosition.DEFENDER, 4);
+        saveParticipant(match2, fullStreakPlayer, ParticipationRole.STARTER, PlayerPosition.DEFENDER, 4);
+        saveParticipant(match3, fullStreakPlayer, ParticipationRole.STARTER, PlayerPosition.DEFENDER, 4);
+        saveParticipant(match4, fullStreakPlayer, ParticipationRole.SUBSTITUTE, PlayerPosition.DEFENDER, 4);
+
+        saveParticipant(match1, brokenStreakPlayer, ParticipationRole.STARTER, PlayerPosition.MIDFIELDER, 4);
+        saveParticipant(match3, brokenStreakPlayer, ParticipationRole.STARTER, PlayerPosition.MIDFIELDER, 4);
+        saveParticipant(match4, brokenStreakPlayer, ParticipationRole.STARTER, PlayerPosition.MIDFIELDER, 4);
+
+        saveParticipant(match1, absentLastMatchPlayer, ParticipationRole.STARTER, PlayerPosition.FORWARD, 4);
+        saveParticipant(match2, absentLastMatchPlayer, ParticipationRole.STARTER, PlayerPosition.FORWARD, 4);
+        saveParticipant(match3, absentLastMatchPlayer, ParticipationRole.STARTER, PlayerPosition.FORWARD, 4);
+
+        mockMvc.perform(get(PLAYERS_STATISTICS_ENDPOINT))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].playerId").value(fullStreakPlayer.getPlayerId()))
+                .andExpect(jsonPath("$[0].currentSelectionStreak").value(4))
+                .andExpect(jsonPath("$[1].playerId").value(brokenStreakPlayer.getPlayerId()))
+                .andExpect(jsonPath("$[1].currentSelectionStreak").value(2))
+                .andExpect(jsonPath("$[2].playerId").value(absentLastMatchPlayer.getPlayerId()))
+                .andExpect(jsonPath("$[2].currentSelectionStreak").value(0));
     }
 
     private Match saveMatch(LocalDateTime kickoffAt, MatchStatus status, Integer teamScore, Integer opponentScore) {

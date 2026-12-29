@@ -1,6 +1,7 @@
 package io.github.leulmulugeta.squadmanager.repository;
 
 import io.github.leulmulugeta.squadmanager.model.MatchParticipant;
+import io.github.leulmulugeta.squadmanager.model.enums.MatchStatus;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -10,6 +11,9 @@ public interface MatchParticipantRepository extends JpaRepository<MatchParticipa
 
     @EntityGraph(attributePaths = "player")
     List<MatchParticipant> findAllByMatch_MatchId(Integer matchId);
+
+    @EntityGraph(attributePaths = {"match", "player"})
+    List<MatchParticipant> findAllByMatch_StatusAndPlayer_DeletedFalse(MatchStatus status);
 
     boolean existsByMatch_MatchId(Integer matchId);
 

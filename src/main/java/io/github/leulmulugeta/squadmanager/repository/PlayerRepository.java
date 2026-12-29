@@ -17,6 +17,8 @@ public interface PlayerRepository extends JpaRepository<Player, Integer> {
 
     List<Player> findAllByDeletedFalse();
 
+    List<Player> findAllByDeletedFalseOrderByPlayerIdAsc();
+
     List<Player> findAllByPlayerIdInAndDeletedFalse(Collection<Integer> playerIds);
 
     Optional<Player> findByPlayerIdAndDeletedFalse(Integer playerId);

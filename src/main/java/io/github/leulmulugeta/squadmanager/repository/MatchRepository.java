@@ -11,4 +11,6 @@ public interface MatchRepository extends JpaRepository<Match, Integer> {
     List<Match> findAllByOrderByKickoffAtDesc();
 
     List<Match> findAllByStatus(MatchStatus status);
+
+    List<Match> findAllByStatusOrderByKickoffAtAscMatchIdAsc(MatchStatus status);
 }
