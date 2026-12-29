@@ -35,6 +35,7 @@ class StatisticsIntegrationTest {
 
     private static final String TEAM_STATISTICS_ENDPOINT = "/statistics/team";
     private static final String PLAYERS_STATISTICS_ENDPOINT = "/statistics/players";
+    private static final String PLAYER_STATISTICS_ENDPOINT = "/statistics/players/{playerId}";
 
     @Autowired
     private MockMvc mockMvc;
@@ -334,6 +335,64 @@ class StatisticsIntegrationTest {
                 .andExpect(jsonPath("$[1].currentSelectionStreak").value(2))
                 .andExpect(jsonPath("$[2].playerId").value(absentLastMatchPlayer.getPlayerId()))
                 .andExpect(jsonPath("$[2].currentSelectionStreak").value(0));
+    }
+
+    @Test
+    void getPlayerStatistics_shouldReturnStatisticsForRequestedPlayerOnly() throws Exception {
+        Player targetPlayer = savePlayer(PlayerStatus.ACTIVE, PlayerPosition.MIDFIELDER, false);
+        Player otherPlayer = savePlayer(PlayerStatus.ACTIVE, PlayerPosition.FORWARD, false);
+
+        Match win1 = saveMatch(LocalDateTime.of(2026, 3, 1, 15, 0), MatchStatus.PLAYED, 2, 0);
+        Match loss = saveMatch(LocalDateTime.of(2026, 3, 8, 15, 0), MatchStatus.PLAYED, 0, 1);
+        Match win2 = saveMatch(LocalDateTime.of(2026, 3, 15, 15, 0), MatchStatus.PLAYED, 3, 2);
+        Match scheduled = saveMatch(LocalDateTime.of(2026, 3, 22, 15, 0), MatchStatus.SCHEDULED, null, null);
+
+        saveParticipant(win1, targetPlayer, ParticipationRole.STARTER, PlayerPosition.MIDFIELDER, 5);
+        saveParticipant(loss, targetPlayer, ParticipationRole.STARTER, PlayerPosition.DEFENDER, 4);
+        saveParticipant(win2, targetPlayer, ParticipationRole.SUBSTITUTE, PlayerPosition.MIDFIELDER, 5);
+        saveParticipant(scheduled, targetPlayer, ParticipationRole.STARTER, PlayerPosition.FORWARD, null);
+
+        saveParticipant(win1, otherPlayer, ParticipationRole.STARTER, PlayerPosition.FORWARD, 1);
+        saveParticipant(loss, otherPlayer, ParticipationRole.STARTER, PlayerPosition.FORWARD, 1);
+
+        mockMvc.perform(get(PLAYER_STATISTICS_ENDPOINT, targetPlayer.getPlayerId()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.playerId").value(targetPlayer.getPlayerId()))
+                .andExpect(jsonPath("$.firstName").value(targetPlayer.getFirstName()))
+                .andExpect(jsonPath("$.lastName").value(targetPlayer.getLastName()))
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.position").value("MIDFIELDER"))
+                .andExpect(jsonPath("$.starts").value(2))
+                .andExpect(jsonPath("$.substitutions").value(1))
+                .andExpect(jsonPath("$.totalParticipations").value(3))
+                .andExpect(jsonPath("$.matchesWon").value(2))
+                .andExpect(jsonPath("$.winRate").value(66.67))
+                .andExpect(jsonPath("$.averageRating").value(4.67))
+                .andExpect(jsonPath("$.bestRatedPosition").value("MIDFIELDER"))
+                .andExpect(jsonPath("$.currentSelectionStreak").value(3));
+    }
+
+    @Test
+    void getPlayerStatistics_shouldReturnNotFoundForMissingPlayer() throws Exception {
+        mockMvc.perform(get(PLAYER_STATISTICS_ENDPOINT, 9999))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("PLAYER_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
+    }
+
+    @Test
+    void getPlayerStatistics_shouldReturnNotFoundForDeletedPlayer() throws Exception {
+        Player deletedPlayer = savePlayer(PlayerStatus.ACTIVE, PlayerPosition.FORWARD, true);
+        Match playedMatch = saveMatch(LocalDateTime.of(2026, 3, 1, 15, 0), MatchStatus.PLAYED, 2, 1);
+        saveParticipant(playedMatch, deletedPlayer, ParticipationRole.STARTER, PlayerPosition.FORWARD, 5);
+
+        mockMvc.perform(get(PLAYER_STATISTICS_ENDPOINT, deletedPlayer.getPlayerId()))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("PLAYER_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").isNotEmpty());
     }
 
     private Match saveMatch(LocalDateTime kickoffAt, MatchStatus status, Integer teamScore, Integer opponentScore) {

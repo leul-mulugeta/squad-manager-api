@@ -6,6 +6,7 @@ import io.github.leulmulugeta.squadmanager.service.StatisticsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -26,5 +27,10 @@ public class StatisticsController {
     @GetMapping("/players")
     public ResponseEntity<List<PlayerStatisticsResponse>> getAllPlayersStatistics() {
         return ResponseEntity.ok(statisticsService.getAllPlayersStatistics());
+    }
+
+    @GetMapping("/players/{playerId}")
+    public ResponseEntity<PlayerStatisticsResponse> getPlayerStatistics(@PathVariable Integer playerId) {
+        return ResponseEntity.ok(statisticsService.getPlayerStatistics(playerId));
     }
 }

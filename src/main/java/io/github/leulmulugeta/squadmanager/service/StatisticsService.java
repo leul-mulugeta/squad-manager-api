@@ -2,6 +2,7 @@ package io.github.leulmulugeta.squadmanager.service;
 
 import io.github.leulmulugeta.squadmanager.dto.PlayerStatisticsResponse;
 import io.github.leulmulugeta.squadmanager.dto.TeamStatisticsResponse;
+import io.github.leulmulugeta.squadmanager.exception.PlayerNotFoundException;
 import io.github.leulmulugeta.squadmanager.model.Match;
 import io.github.leulmulugeta.squadmanager.model.MatchParticipant;
 import io.github.leulmulugeta.squadmanager.model.Player;
@@ -204,6 +205,17 @@ public class StatisticsService {
                         orderedPlayedMatches
                 ))
                 .toList();
+    }
+
+    public PlayerStatisticsResponse getPlayerStatistics(Integer playerId) {
+        Player player = playerRepository.findByPlayerIdAndDeletedFalse(playerId)
+                .orElseThrow(PlayerNotFoundException::new);
+
+        List<Match> orderedPlayedMatches = matchRepository.findAllByStatusOrderByKickoffAtAscMatchIdAsc(MatchStatus.PLAYED);
+        List<MatchParticipant> playedParticipations =
+                matchParticipantRepository.findAllByMatch_StatusAndPlayer_PlayerId(MatchStatus.PLAYED, playerId);
+
+        return computePlayerStatistics(player, playedParticipations, orderedPlayedMatches);
     }
 
     private static final class RatingAccumulator {
