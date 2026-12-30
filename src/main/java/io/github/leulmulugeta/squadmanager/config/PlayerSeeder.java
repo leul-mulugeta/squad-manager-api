@@ -7,15 +7,19 @@ import io.github.leulmulugeta.squadmanager.repository.PlayerRepository;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.core.annotation.Order;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
 @Configuration
+@Profile("!test")
 public class PlayerSeeder {
 
     @Bean
+    @Order(1)
     CommandLineRunner initDatabase(PlayerRepository playerRepository) {
         return args -> {
             if (playerRepository.count() == 0) {
